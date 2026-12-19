@@ -2,20 +2,20 @@
 import {
   USERS, RARITY, TITLES, TITLE, GAMES, GAME, AREAS, AREA, TREE, NODE, POTIONS, ROMAN,
   SKILL_TYPES, PASSIVES, SHAPES, titleStats, dupCoins, BASE_ROLL_TIME, skillParams,
-} from './data.js?v=1.9.5';
+} from './data.js?v=1.10.0';
 import { refreshLevels } from './achievements.js';
 import { journal } from './journal.js';
 import { medal } from './festival.js';
-import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.9.5';
-import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.9.5';
-import { FieldNet } from './field/net.js?v=1.9.5';
-import { MAPS, HUB, ARENA, portalPos, arrivePos } from './field/maps.js?v=1.9.5';
-import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS } from './yarikomi.js?v=1.9.5';
+import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.10.0';
+import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.10.0';
+import { FieldNet } from './field/net.js?v=1.10.0';
+import { MAPS, HUB, ARENA, portalPos, arrivePos } from './field/maps.js?v=1.10.0';
+import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS } from './yarikomi.js?v=1.10.0';
 
-import { crest, scatter, initArt, icon } from './astral.js?v=1.9.5';
-import { sealCanvas } from './seal.js?v=1.9.5';
+import { crest, scatter, initArt, icon } from './astral.js?v=1.10.0';
+import { sealCanvas } from './seal.js?v=1.10.0';
 initArt();
-const VERSION = '1.9.5';
+const VERSION = '1.10.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -799,7 +799,7 @@ const CID = Math.random().toString(36).slice(2, 10);
 const PVP_DMG = 0.1; // 対人戦は長めに遊べるよう与ダメージを下げる
 const worldRoot = $('#arena');
 let FMOD = null, FW = null, entering = null, AVATAR = null, lockToastT = 0;
-const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.9.5'), import('./action/sim.js?v=1.9.5')])
+const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.10.0'), import('./action/sim.js?v=1.10.0')])
   .then(([v, s]) => ({ ...v, ...s })).catch((e) => { FMOD = null; throw e; }));
 const mapOpen = (id) => { const m = MAPS[id]; return !!m && (m.kind === 'hub' || m.kind === 'arena' || areaOpen(m.area)); };
 const multiOn = () => SV.settings.multi !== false;
@@ -1252,7 +1252,7 @@ $('#potionBody').addEventListener('click', (e) => {
     const same = SV.buffs.find((x) => x.kind === kind && x.tier === tier && x.until > now);
     if (same) same.until += dur; else SV.buffs.push({ kind, tier, until: now + dur });
   }
-  SV.potions[key]--; track('potion');
+  SV.potions[key]--; SV.potUsed = (SV.potUsed || 0) + 1; track('potion');
   save(); sfx.potion(); updateHeader(); renderPotions();
   if (P.stat) refreshMe();
   toast(`${P.icon} ${P.name} ${ROMAN[tier - 1]} を使った！（${P.fmt(t.v)}）`, P.color);
@@ -1319,6 +1319,8 @@ function achCtx() {
     coinsEarned: SV.earned || 0, pvpW: SV.pvp.w, linked: linkedSet().size, dailyDays: SV.dailyDays || 0,
     pveCleared: AREAS.reduce((a, x) => a + Math.min(10, SV.pve[x.id] || 0), 0),
     bossCleared: AREAS.filter((x) => (SV.pve[x.id] || 0) >= 10).length,
+    kills: Object.values(SV.kills || {}).reduce((a, n) => a + n, 0), potUsed: SV.potUsed || 0,
+    nodes: TREE.filter((n) => SV.tree[n.id]).length, areaOwn: (id) => owned.filter((t) => t.area === id).length,
   };
 }
 function claimable() {

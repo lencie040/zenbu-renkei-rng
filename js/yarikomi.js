@@ -1,5 +1,7 @@
 // やり込み要素：実績（勲章）・称号の熟練度・デイリーミッション
 // 画面は main.js。ここはデータと計算だけ。
+import { AREAS, TITLES } from './data.js?v=1.10.0';
+const c0 = (area) => TITLES.filter((t) => t.area === area).length; // エリア限定の称号の数
 
 // ---- 称号の熟練度（同じ称号を引いた回数で★が上がる） ----
 export const STAR_AT = [1, 3, 10, 30, 100, 300]; // ★0〜★5 に必要な所持数
@@ -9,17 +11,17 @@ export const nextStarAt = (count) => STAR_AT.find((n) => (count || 0) < n) ?? nu
 export const stars = (s) => '★'.repeat(s) + '☆'.repeat(5 - s);
 
 // ---- 勲章（実績を受け取るともらえる。1個につき Luck +1%、上限 +60%） ----
-export const MEDAL_LUCK = 0.01, MEDAL_CAP = 60;
+export const MEDAL_LUCK = 0.01, MEDAL_CAP = 100;
 export const medalLuck = (sv) => Math.min(MEDAL_CAP, sv.medals || 0) * MEDAL_LUCK;
 
 // 実績。v(ctx) が今の値、goal が目標。段階ごとに別の実績にしている
 const steps = (id, group, name, unit, v, goals, coin) => goals.map((g, i) => ({
-  id: `${id}${i + 1}`, group, name: `${name} ${['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][i]}`,
+  id: `${id}${i + 1}`, group, name: `${name} ${['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][i]}`,
   desc: `${unit.replace('{n}', g.toLocaleString('ja-JP'))}`, v, goal: g, coins: coin(g, i),
 }));
 export const ACHIEVEMENTS = [
   ...steps('roll', 'ロール', 'ロールの求道者', '累計 {n} 回ロールする', (c) => c.rolls, [100, 1000, 5000, 20000, 100000], (g, i) => 50 * 4 ** i),
-  ...steps('own', '図鑑', '称号コレクター', '{n} 種類の称号を集める', (c) => c.owned, [10, 25, 50, 80, 110, 140], (g, i) => 80 * 3 ** i),
+  ...steps('own', '図鑑', '称号コレクター', '{n} 種類の称号を集める', (c) => c.owned, [10, 25, 50, 80, 110, 140, 180, 220, 260], (g, i) => Math.round(80 * 3 ** Math.min(i, 6) * (1 + Math.max(0, i - 6)))),
   ...steps('epic', '図鑑', '紫の輝き', 'エピック以上を {n} 種類集める', (c) => c.ownedAtLeast(3), [1, 5, 15, 30], (g, i) => 150 * 4 ** i),
   ...steps('legend', '図鑑', '伝説の目撃者', 'レジェンド以上を {n} 種類集める', (c) => c.ownedAtLeast(4), [1, 5, 15], (g, i) => 600 * 4 ** i),
   ...steps('myth', '図鑑', '神話の担い手', 'ミシック以上を {n} 種類集める', (c) => c.ownedAtLeast(5), [1, 5], (g, i) => 3000 * 5 ** i),
@@ -33,6 +35,11 @@ export const ACHIEVEMENTS = [
   ...steps('pvp', 'バトル', '対戦の覇者', 'PvP で {n} 勝する', (c) => c.pvpW, [1, 10, 50], (g, i) => 300 * 4 ** i),
   ...steps('link', '連携', '全部連携', '連携称号を {n} 種類ロールに追加する', (c) => c.linked, [1, 10, 30, 60, 90], (g, i) => 150 * 3 ** i),
   ...steps('daily', '毎日', '皆勤賞', 'デイリーミッションを {n} 日コンプリート', (c) => c.dailyDays, [1, 7, 30, 100], (g, i) => 200 * 3 ** i),
+  ...steps('kill', 'バトル', '魔物退治', '冒険で敵を累計 {n} 体倒す', (c) => c.kills, [100, 1000, 5000, 20000, 100000], (g, i) => 150 * 4 ** i),
+  ...steps('potu', 'コイン', '薬の常連', 'ポーションを累計 {n} 個使う', (c) => c.potUsed, [10, 50, 200, 1000], (g, i) => 120 * 4 ** i),
+  ...steps('tree', 'ロール', '大樹を育てる', 'スキルツリーのノードを {n} 個取る', (c) => c.nodes, [10, 25, 40, 57], (g, i) => 300 * 4 ** i),
+  // エリア図鑑：そのエリアでしか出ない称号を半分・全部集める
+  ...AREAS.flatMap((A) => steps('zone_' + A.id, 'エリア図鑑', `${A.short}の図鑑`, `${A.name}限定の称号を {n} 種類集める`, (c) => c.areaOwn(A.id), [Math.ceil(c0(A.id) / 2), c0(A.id)], (g, i) => Math.round(200 * Math.max(1, A.m0) * (i ? 5 : 1)))),
 ];
 export const ACH = Object.fromEntries(ACHIEVEMENTS.map((a) => [a.id, a]));
 
