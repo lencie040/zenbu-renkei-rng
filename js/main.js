@@ -12,10 +12,10 @@ import { FieldNet } from './field/net.js?v=1.7.0';
 import { MAPS, HUB, ARENA, portalPos, arrivePos } from './field/maps.js?v=1.7.0';
 import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS } from './yarikomi.js?v=1.7.0';
 
-import { crest, scatter, initArt, icon } from './astral.js?v=1.7.0';
+import { crest, scatter, initArt, icon } from './astral.js?v=1.8.0';
 import { sealCanvas } from './seal.js?v=1.7.0';
 initArt();
-const VERSION = '1.7.0';
+const VERSION = '1.8.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -312,7 +312,7 @@ addEventListener('focus', () => { if (SV) rescan(true); });
 function updateHeader() {
   if (!SV) return;
   $('#meName').innerHTML = `<span style="color:${USER_COLOR[USER]}">●</span> ${esc(dispName(USER))}`;
-  $('#meArea').textContent = '📍 ' + (MAPS[SV.map]?.name || AREA[SV.area].name) + '（' + AREA[SV.area].short + 'の称号）';
+  $('#meArea').textContent = '✧ ' + AREA[SV.area].short + 'の称号';
   const coins = $('#hCoins');
   if (coins.textContent !== fmt(SV.coins) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     coins.parentElement.animate([{transform:'scale(1)'},{transform:'scale(1.08)',borderColor:'#ffdb7e',backgroundColor:'#ffdb7e33'},{transform:'scale(1)'}],{duration:380});
@@ -389,7 +389,7 @@ function spin(dur, luck) {
   // 回転中の表示も本番と同じ抽選。上位称号が見えるのは、実際にその確率を引いた時だけ。
   const roller = $('#roller'), name = $('#rollName');
   roller.style.setProperty('--duration', dur + 'ms');
-  clearTimeout(fadeT); roller.classList.remove('revealed', 'pop', 'faded'); roller.classList.add('spinning');
+  clearTimeout(fadeT); roller.classList.remove('revealed', 'pop', 'faded', 'sealed'); roller.classList.add('spinning');
   $('#rollMeta').textContent = 'ロール中…';
   return new Promise((resolve) => {
     if (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) {

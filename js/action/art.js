@@ -1,6 +1,8 @@
 // 立体モデルとステージ。テクスチャは開戦時に一度だけ作り、同じ形の背景物は一括で描画する。
 import * as T from '../../vendor/three.module.min.js';
-import { ARENA_R } from './sim.js?v=1.7.0';
+import { ARENA_R } from './sim.js?v=1.8.0';
+
+import { landscape, gateSurface } from './garden.js?v=1.8.0';
 
 const TAU = Math.PI*2;
 const palettes = {
@@ -307,6 +309,7 @@ function createField(scene,F,keep,reduced){
     mx.position.set(x,y,z);mx.scale.set(sw,sh,sd);mx.rotation.set(0,yaw,lean);mx.updateMatrix();
     batches.get(key).list.push([mx.matrix.clone(),new T.Color(color)]);
   }
+  const garden=landscape(scene,F,keep,glow,add,light,haze,reduced,top.geometry);
   const P=F.portals||[];
   const nearPortal=(x,z,r=5.5)=>P.some(p=>Math.hypot(p.pos.x-x,p.pos.z-z)<r);
   const nearCenter=(x,z)=>map.kind!=='field'&&Math.hypot(x,z)<Math.min(w,d)*.55;
@@ -325,9 +328,10 @@ function createField(scene,F,keep,reduced){
   }
   const tree=(x,z,a)=>{
     const s=.7+rand()*.7;
+    garden.shadow(x,z,3*s);
     if(id==='grass'||id==='shrine'||id==='nebula'){
       add('drum','#3a2a20',x,s*1.1,z,.22*s,2.2*s,.22*s);
-      const cols=id==='grass'?['#1f6b3e','#2a8048','#3c9a56']:id==='shrine'?['#8a2a3a','#c04050','#ff8aa0']:['#6a3aa0','#a060d0','#ff9ee8'];
+      const cols=id==='grass'?['#103d50','#16615d','#2e9880']:id==='shrine'?['#8a2a3a','#c04050','#ff8aa0']:['#6a3aa0','#a060d0','#ff9ee8'];
       for(let j=0;j<3;j++)add('cone',cols[j],x,(2+j*.9)*s,z,(1.7-j*.42)*s,2.2*s,(1.7-j*.42)*s,a);
     }else if(id==='station'){
       add('box',deep,x,1.6*s,z,1.6,3.2*s,1.6,a);add('box',gold,x,3.3*s,z,1.7,.2,1.7,a,true);
@@ -340,7 +344,7 @@ function createField(scene,F,keep,reduced){
   rim(3.2,.8,tree);
   rim(2.2,2.6,(x,z,a)=>{const s=.35+rand()*.6;add('rock',rand()>.5?stone:deep,x,s*.3,z,s,s*.8,s,a);});
   // 中の小物（歩くのを邪魔しない低いもの）
-  const nIn=map.kind==='field'?Math.round(w*d/9):Math.round(w*d/22);
+  const nIn=map.kind==='hub'?0:map.kind==='field'?Math.round(w*d/9):Math.round(w*d/22);
   for(let i=0;i<nIn;i++){
     const x=(rand()*2-1)*(w-4),z=(rand()*2-1)*(d-4);
     if(nearPortal(x,z,4)||nearCenter(x,z))continue;
@@ -352,14 +356,7 @@ function createField(scene,F,keep,reduced){
   if(id==='station'&&map.kind!=='hub'){for(const z of [-d+5.2,-d+6.6])add('box',gold,0,.05,z,w*2-6,.1,.16,0,true);for(let x=-w+3;x<w-3;x+=1.1)add('box','#8a7c8c',x,.02,-d+5.9,.32,.1,2.2);}
   if(id==='shrine'&&map.kind==='boss'){for(const x of [-3.5,3.5]){add('drum','#d74128',x,3,-d+3,.4,6,.4);}add('box','#f25233',0,6.1,-d+3,9,.45,.5);add('box','#2a1a30',0,6.6,-d+3,10,.4,.9);}
   if(id==='abyss'){for(let j=0;j<3;j++){const gear=new T.Mesh(keep(new T.TorusGeometry(2.4+j,.35,6,10)),keep(new T.MeshLambertMaterial({color:j%2?gold:'#6a5a3a',flatShading:true})));gear.position.set(-w+6+j*5,5+j,-d-3);scene.add(gear);}}
-  // 広場：中央の噴水と像 / 闘技場：円形の石畳と柱
-  const spinners=[];
-  if(map.kind==='hub'){
-    add('drum','#c8d0e0',0,.3,0,6,.6,6);add('drum','#5ab0ff',0,.62,0,5.3,.05,5.3,0,true);
-    add('drum','#c8d0e0',0,1.6,0,.8,2.6,.8);
-    const star=new T.Mesh(keep(new T.OctahedronGeometry(1.2)),keep(new T.MeshBasicMaterial({color:'#ffe28a'})));star.position.set(0,4.2,0);scene.add(star);spinners.push(star);
-    for(const [x,z] of [[-8,6],[8,6],[-8,-6],[8,-6],[-14,0],[14,0]]){add('drum','#30364a',x,1.5,z,.18,3,.18);add('ball','#ffe9a8',x,3.2,z,.38,.38,.38,0,true);}
-  }
+  // 闘技場：円形の石畳と柱
   if(map.kind==='arena'){
     const disc=new T.Mesh(keep(new T.CircleGeometry(Math.min(w,d)-1.5,96)),keep(new T.MeshLambertMaterial({color:stone})));disc.rotation.x=-Math.PI/2;disc.position.y=.03;scene.add(disc);
     for(let i=0;i<12;i++){const a=i*TAU/12,r=Math.min(w,d)-1;add('box',deep,Math.sin(a)*r,1.8,Math.cos(a)*r,.9,3.6,.9,a);add('gem',light,Math.sin(a)*r,4.1,Math.cos(a)*r,.35,.6,.35,a,true);}
@@ -378,10 +375,22 @@ function createField(scene,F,keep,reduced){
   for(const p of P){
     const g=new T.Group();g.position.set(p.pos.x,0,p.pos.z);g.rotation.y=p.pos.face;
     const col=new T.Color(p.locked?'#8a8fa6':p.color||light);
-    const ring=new T.Mesh(keep(new T.TorusGeometry(1.75,.16,10,48)),keep(new T.MeshBasicMaterial({color:col})));ring.position.y=2;g.add(ring);
-    const disc=new T.Mesh(keep(new T.CircleGeometry(1.6,40)),keep(new T.MeshBasicMaterial({map:glow,color:col,transparent:true,opacity:p.locked?.25:.8,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending})));disc.position.y=2;g.add(disc);
+    const rim=new T.Mesh(keep(new T.TorusGeometry(1.89,.21,8,48)),keep(new T.MeshLambertMaterial({color:0x263656,flatShading:true})));
+    rim.position.y=2.14;g.add(rim);
+    const ring=new T.Mesh(keep(new T.TorusGeometry(1.69,.065,8,64)),keep(new T.MeshBasicMaterial({color:col})));
+    ring.position.y=2.14;g.add(ring);
+    const disc=new T.Mesh(keep(new T.CircleGeometry(1.69,64)),gateSurface(keep,col,p.locked));
+    disc.position.y=2.14;g.add(disc);
+    const jewels=keep(new T.InstancedMesh(geo.gem,ring.material,8));
+    ring.add(jewels);
+    for(let i=0;i<8;i++){
+      const a=i*TAU/8, r=2.02;
+      mx.position.set(Math.sin(a)*r,Math.cos(a)*r,.18);
+      mx.rotation.set(0,0,-a);mx.scale.set(.115,.31,.17);
+      mx.updateMatrix();jewels.setMatrixAt(i,mx.matrix);
+    }
     const pad=new T.Mesh(keep(new T.CircleGeometry(2.1,40)),keep(new T.MeshBasicMaterial({map:rune,color:col,transparent:true,opacity:.7,depthWrite:false})));pad.rotation.x=-Math.PI/2;pad.position.y=.05;g.add(pad);
-    const label=textSprite(keep,(p.locked?'🔒 ':'')+p.label,{color:p.locked?'#c8cbe0':'#fff',size:40,sub:p.sub||''});label.position.y=4.5;g.add(label);
+    const label=textSprite(keep,(p.locked?'🔒 ':'')+p.label,{color:p.locked?'#c8cbe0':'#fff',size:40,sub:p.sub||''});label.position.y=5.07;label.scale.multiplyScalar(1.18);g.add(label);
     scene.add(g);portalFx.push({ring,disc,pad,locked:p.locked});
   }
   // 遠くの星と浮遊する光
@@ -392,9 +401,16 @@ function createField(scene,F,keep,reduced){
   scene.add(motes);
   function tick(now){
     if(reduced)return;
-    motes.rotation.y=now*.00002;
-    for(const s of spinners){s.rotation.y=now*.001;s.position.y=4.2+Math.sin(now*.002)*.3;}
-    portalFx.forEach((f,i)=>{f.ring.rotation.z=now*.0015+i;f.pad.rotation.z=-now*.0006;if(!f.locked)f.disc.material.opacity=.6+.25*Math.sin(now*.004+i);});
+    motes.rotation.y=now*.00005;
+    motes.position.y=1.2*Math.sin(now*.00064);
+    motes.material.opacity=.72+.16*Math.cos(now*.0018);
+    garden.animate(now);
+    portalFx.forEach((f,i)=>{
+      if(f.locked)return;
+      f.ring.rotation.z=now*.00036+i;
+      f.pad.rotation.z=-now*.0006;
+      f.disc.material.uniforms.time.value=now*.001;
+    });
   }
   return {tick,geo,glow,rune,warning,light,id};
 }
@@ -456,6 +472,14 @@ export function dressUnit(v,art,tint,keep,reduced) {
     }
     part(cape,'gem',gold,0,-.32,-.076,.15,.24,.084);
     part(cape,'gem',ice,0,-.32,-.13,.086,.155,.052);
+    // 襟から続くスカーフを節ごとに遅れてなびかせる。
+    const scarf=[];
+    let joint=group(body,.28,1.46,-.34);
+    for(let i=0;i<6;i++){
+      part(joint,'box',gold,0,0,-.134,.19-i*.012,.046,.29);
+      scarf.push(joint);
+      joint=group(joint,0,0,-.263);
+    }
     const sword=v.sword=group(body,.57,.94,.22);
     part(sword,'box',gold,0,0,.24,.69,.13,.12);
     part(sword,'gem',ice,0,0,1,.185,.096,.98);
@@ -476,6 +500,12 @@ export function dressUnit(v,art,tint,keep,reduced) {
       leg[0].rotation.x=stride;leg[1].rotation.x=-stride;
       cape.rotation.x=(u.dash.t>0?1.26:u.moving?.81:.39)+.066*Math.sin(t*.007);
       cape.rotation.z=.09*Math.sin(t*.005);
+      const speed=u.dash.t>0?1:u.moving?.68:0;
+      scarf.forEach((bone,i)=>{
+        const phase=t*(.004+speed*.006)-i*.85;
+        bone.rotation.x=(i===0?-.55+speed*.6:0)+.17*Math.sin(phase);
+        bone.rotation.y=(i===0?-.82+speed*.71:0)+.12*Math.cos(phase);
+      });
       if(v.halo)v.halo.rotation.y=t*.0016;
     };
     return 2.55;

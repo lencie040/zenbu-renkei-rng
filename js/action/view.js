@@ -1,7 +1,7 @@
 // 3Dアクションバトルの見た目と操作（Three.js）
 import * as THREE from '../../vendor/three.module.min.js';
-import { createArt, dressUnit, textSprite } from './art.js?v=1.7.0';
-import { icon, scatter } from '../astral.js?v=1.7.0';
+import { createArt, dressUnit, textSprite } from './art.js?v=1.8.0';
+import { icon, scatter } from '../astral.js?v=1.8.0';
 import { SKILL_TYPES, TITLES, TITLE } from '../data.js?v=1.7.0';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -171,6 +171,41 @@ export function openArena(root, cfg) {
     });
     if(!hostile) cfg.sfx?.slash?.(fin);
   }
+  // 一つのメッシュに細い三角形を束ね、衝突点から外へ散らす。
+  function hitSparks(x,z,color,critical) {
+    const n=critical?14:8, vertices=[];
+    for(let i=0;i<n;i++){
+      const a=i*2*Math.PI/n+.18*Math.sin(i*9), dx=Math.cos(a), dy=Math.sin(a);
+      const r=(i%2?.63:1)*(critical?1.7:1);
+      vertices.push(.25*dx,.25*dy,0, .48*dx-.044*dy,.48*dy+.044*dx,0, r*dx,r*dy,0);
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+    const rays=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color,transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending}));
+    rays.position.set(x,1,z);rays.quaternion.copy(camera.quaternion);
+    addFx(rays,.23,(_,k)=>{rays.scale.setScalar(.32+1.15*Math.sqrt(k));rays.material.opacity=1-k*k;});
+  }
+  // 実際の移動量に合わせるとマップの端でも軌跡が飛び出さない。
+  function dashTrail(u,x,z,color) {
+    const geo=new THREE.BufferGeometry(), pos=new THREE.BufferAttribute(new Float32Array(36),3);
+    geo.setAttribute('position',pos);
+    geo.setIndex([0,1,2,2,1,3,4,5,6,6,5,7,8,9,10,10,9,11]);
+    const strip=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color,transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending}));
+    strip.frustumCulled=false;
+    let dx=0,dz=0;
+    addFx(strip,.38,(_,k)=>{
+      if(k<.65){dx=u.x-x;dz=u.z-z;}
+      const len=Math.hypot(dx,dz)||1;
+      for(let i=0;i<3;i++){
+        const ox=(i-1)*.46*dz/len, oz=-(i-1)*.46*dx/len, y=i===1?1.42:.74;
+        for(let j=0;j<4;j++){
+          const t=j<2?k*k:1, width=(j%2?1:-1)*(j<2?.012:.095)*(1-k);
+          pos.setXYZ(i*4+j,x+ox+t*dx,y+width+.18*t,z+oz+t*dz);
+        }
+      }
+      pos.needsUpdate=true;strip.material.opacity=1-k*k;
+    });
+  }
   function glint(x,y,z,color,size,life) {
     if(reduced)return;
     const m=new THREE.Mesh(new THREE.PlaneGeometry(size,size),new THREE.MeshBasicMaterial({
@@ -284,6 +319,7 @@ export function openArena(root, cfg) {
         if (v && !reduced) {
           const {x,z}=v.u, color=e.me?0xff677d:e.crit?0xffcd48:0xc0faff;
           glint(x,1,z,color,e.crit?4:2.1,.18);
+          hitSparks(x,z,color,e.crit);
           burst(x,1,z,color,e.crit?15:6,e.crit?7:4);
         }
         if (!e.me && performance.now() - lastHitSfx > 70) { lastHitSfx = performance.now(); cfg.sfx?.hit?.(); }
@@ -301,6 +337,7 @@ export function openArena(root, cfg) {
         const {x,z}=v.u, col=v.u.team?0xff738e:0x65eaff;
         ringFx(x,z,1.2,col,.25);
         if(!reduced){
+          dashTrail(v.u,x,z,col);
           const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:art.glow,color:col,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
           m.rotation.x=-Math.PI/2;
           addFx(m,.43,(_,k)=>{
@@ -480,7 +517,8 @@ export function openArena(root, cfg) {
   resize();
   addEventListener('resize', resize);
   if (countdown > 0) centerEl.innerHTML = `<div class="ar-count">${Math.ceil(countdown)}</div>`;
-  else if (FIELD) banner(cfg.field.map.name, 'map');
+  else if (FIELD && !reduced) banner(cfg.field.map.name, 'map');
+  const enteredAt=performance.now();
   function frame(now) {
     if (!alive) return;
     raf = requestAnimationFrame(frame);
@@ -562,14 +600,16 @@ export function openArena(root, cfg) {
     // 開始前は少し低い視点からエリア全体を見せ、操作開始時には追従視点に戻す。
     const intro = reduced ? 0 : Math.min(1,Math.max(0,countdown/2.5));
     const dolly = intro*intro*(3-2*intro);
-    const off = FIELD ? (portrait ? [0, 17, 17.5] : [0, 13.5, 14.5]) : portrait ? [0, 12.5-4*dolly, 14.5] : [0, 9.5-2.75*dolly, 11.5];
+    const arrival = FIELD && !reduced ? Math.max(0,1-(now-enteredAt)/1350)**3 : 0;
+    const hub = cfg.field?.map.kind === 'hub';
+    const off = hub ? (portrait ? [0,16.5,19] : [0,12.8,16.5]) : FIELD ? (portrait ? [0, 17, 17.5] : [0, 13.5, 14.5]) : portrait ? [0, 12.5-4*dolly, 14.5] : [0, 9.5-2.75*dolly, 11.5];
     const tgt = W.me.alive ? W.me : { x: camLook.x, z: camLook.z };
     camLook.x += (tgt.x - camLook.x) * Math.min(1, dt * 6); camLook.z += (tgt.z - camLook.z) * Math.min(1, dt * 6);
-    camPos.set(camLook.x + off[0], off[1], camLook.z + off[2]);
+    camPos.set(camLook.x + off[0], off[1] + 3*arrival, camLook.z + off[2] + 1.8*arrival);
     shake = Math.max(0, shake - dt);
     camera.position.copy(camPos);
     if (!reduced && shake > 0) camera.position.add(new THREE.Vector3((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, 0));
-    camera.lookAt(camLook.x, 1.16 + .35*dolly, camLook.z - 2.5 - 4*dolly);
+    camera.lookAt(camLook.x, 1.16 + .35*dolly, camLook.z - (hub ? 4 : 2.5) - 4*dolly);
     renderer.render(scene, camera);
     // 数字
     const w = root.clientWidth, h = root.clientHeight;

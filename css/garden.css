@@ -1,0 +1,157 @@
+/* 天空の広場 */
+body:has(#login:not([hidden])) #sky {display:block;background:#0a1735}
+#paint {object-fit:cover;object-position:62% center;filter:none!important}
+#sky::after {background:linear-gradient(90deg,#02081b9c,transparent 63%),linear-gradient(transparent 72%,#03143555)}
+#sky i {z-index:2}
+#login {height:100%;overflow:auto;justify-items:start;padding-inline:clamp(24px,7vw,158px)}
+.login-card {
+  width:min(432px,100%);padding:30px 30px 20px;border-radius:26px;
+  background:radial-gradient(ellipse at top,#25519f63,transparent 68%),linear-gradient(145deg,#071433ec,#060e27da);
+  border-color:#ffe2a57a;box-shadow:0 24px 90px #020521a6,inset 0 0 44px #336ab62b;
+}
+.login-card::before {border-color:#ffe4a638;border-radius:20px}
+.login-card::after {background:linear-gradient(90deg,transparent,#fff6bc,transparent);box-shadow:none}
+.login-card .crest {width:clamp(55px,10svh,100px);margin-bottom:12px}
+.login-card .kicker {color:#ffe0a4;font-size:.66rem;letter-spacing:.31em}
+.logo {font-size:clamp(1.9rem,8.6vw,3.04rem);font-weight:900;letter-spacing:.01em;margin:.2em 0}
+.login-card .lead {color:#d2e4ff;font-weight:700}
+#whoPick button {background:#678dda17;border-color:#acd5ff38;font-weight:900}
+#whoPick button[aria-checked=true] {background:linear-gradient(100deg,#fdc06130,#ffcb6110);border-color:#eec478;color:#ffeabc}
+#whoPick .av {border-radius:50%;font-weight:900}
+#loginBtn,#rollBtn {overflow:hidden;isolation:isolate;position:relative;background:linear-gradient(#fff7cd,#ffdc88 49%,#ffc35c 51%,#ffce72 90%,#f19831);box-shadow:inset 0 -3px 0 #be7529,inset 0 0 0 3px #fffcbd85,0 4px 22px #ffad3236}
+#guestBtn {color:#d8edff;text-decoration:none;font-weight:700;margin-top:10px}
+#guestBtn:hover {color:var(--gold)}
+#guestBtn::after {content:' ›';color:#ffdf9c}
+#loginBtn::after,#rollBtn span::after {content:'';position:absolute;inset:-50% auto -50% 0;width:24%;background:linear-gradient(90deg,transparent,#fff8,transparent);transform:translateX(-150%) skewX(-26deg);pointer-events:none}
+@media(min-width:761px) and (max-height:740px) {
+  .login-card {padding-block:16px}
+  .login-card .crest {width:54px;margin-bottom:4px}
+}
+@media(max-width:760px) {
+  #login {padding:clamp(12px,27svh,340px) 12px 12px;place-items:end center}
+  #paint {height:62%;object-position:79% 40%;mask-image:linear-gradient(black 48%,transparent 98%)}
+  #sky::after {background:linear-gradient(transparent 20%,#071330 65%)}
+  .login-card {padding:20px 20px 12px;background:linear-gradient(#0c2048da,#080e28ee)}
+  .login-card .crest {display:none}
+  .login-card .lead {font-size:clamp(.68rem,3.33vw,.86rem);margin-bottom:12px}
+  #whoPick button {padding-block:6px}
+  .check {font-size:clamp(.68rem,3.25vw,.85rem)}
+}
+@media(max-width:760px) and (max-height:740px) {
+  #login {padding-top:max(12px,calc(100svh - 532px))}
+}
+@media(max-height:510px) {
+  #login {padding-top:10px}
+  .login-card .crest {display:none}
+}
+
+/* 探索時の表示 */
+#arena.field::after {content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(transparent 75%,#030c255c);box-shadow:inset 0 0 14vmin #030e332e}
+#arena.field .ar-hud {z-index:1}
+#arena.field .ar-tr {z-index:1}
+#app .top {background:transparent!important;pointer-events:none}
+#app .top .me {line-height:1.55}
+.chips .chip,.ar-bar,.ar-auto,#tabs {border-color:#b2dbff60;box-shadow:inset 0 1px 1px #e2f6ff20,0 5px 18px #03143440}
+#tabs {background:linear-gradient(170deg,#0a1a3af2,#05132adc)!important}
+#tabs button {color:#e8f4ff;font-weight:900}
+#tabs button i {color:#aadfff;transition:transform .22s ease}
+#tabs button:is(:hover,[aria-current=page]) i {color:#ffdd8c;transform:translateY(-2px) scale(1.12)}
+#tabs button[aria-current=page] {color:#ffe4a6}
+.ar-bar .ar-hp i {box-shadow:0 0 12px #71ffe385}
+.ar-info .ar-time {font-weight:900;letter-spacing:.06em}
+.ar-time::before,.ar-time::after {content:'✦';font-size:.65em;color:#ffdb88;margin-inline:10px;vertical-align:middle}
+.ar-banner.map {position:absolute;top:26%;font-size:clamp(1.15rem,4vw,2rem);letter-spacing:.1em;padding:9px 2em;color:#ffedc5;text-shadow:0 2px 4px #040f29;background:linear-gradient(90deg,transparent,#071331d9 20% 80%,transparent);border-block:1px solid;border-image:linear-gradient(90deg,transparent,#ffdc95,transparent) 1}
+.ar-banner.map::before,.ar-banner.map::after {content:'✧';font-size:.68em;margin-inline:.65em;color:var(--gold)}
+#rollBtn {font-weight:900;letter-spacing:.13em;border-radius:16px}
+#rollBtn span {display:inline}
+#rollBtn:active {transform:translateY(2px) scale(.965)}
+@media(min-width:901px) {
+  #arena.field .ar-top {padding:calc(12px + env(safe-area-inset-top)) 16px 0;grid-template-columns:25% 1fr 25%;align-items:start}
+  #arena.field .ar-bar.me {max-width:285px}
+  #arena.field .ar-bar.foe {margin-top:54px}
+  #arena.field .ar-info {justify-self:center;background:linear-gradient(90deg,transparent,#071536c7 25% 75%,transparent);padding:7px 34px;border-top:1px solid;border-image:linear-gradient(90deg,transparent,#ffdd96,transparent) 1}
+  body:has(#arena.field:not([hidden])) #app .top .me {position:absolute;left:18px;top:calc(83px + env(safe-area-inset-top))}
+  body:has(#arena.field:not([hidden])) #meName {display:none}
+  #meArea {background:#061331b8;border-radius:18px;padding:2px 10px;color:#fff0bd;font-weight:700}
+  #hBuffs {left:0;justify-content:center;position:absolute;top:calc(72px + env(safe-area-inset-top))}
+  #arena.field .ar-keys {bottom:calc(88px + env(safe-area-inset-bottom));white-space:nowrap}
+  #rollBtn {min-width:206px}
+  #tabs {max-height:calc(100svh - 224px);overflow-y:auto}
+}
+@media(max-width:900px) and (min-width:701px) {
+  #arena.field .ar-top {grid-template-columns:1fr 1.1fr 1fr;padding-left:14px}
+  #tabs {max-height:calc(100svh - 260px)}
+  #arena.field .ar-keys {display:none}
+}
+@media(max-width:700px) {
+  .top .me-area {font-size:.68rem}
+  #app .top .me {line-height:1.25}
+  #app .chips {gap:3px}
+  #app .chips .chip {font-size:.7rem;padding-inline:6px}
+  #rollBtn {min-width:126px;letter-spacing:.075em}
+  #rollBtn::before {left:8%}
+  #rollBtn::after {right:8%}
+  #arena.field .ar-info {position:absolute;top:calc(42px + env(safe-area-inset-top));left:0;right:0;justify-content:center;display:flex;align-items:center;text-align:center}
+  #arena.field .ar-time {font-size:.86rem}
+  #arena.field .ar-sub {font-size:.64rem}
+  #arena.field .ar-top {padding-top:calc(70px + env(safe-area-inset-top))}
+  #tabs button {width:min(44px,12.5vw)}
+  #tabs button span {white-space:nowrap;letter-spacing:-.055em}
+  #hBuffs {position:absolute;top:calc(143px + env(safe-area-inset-top));width:95%}
+  .ar-banner.map {padding-inline:1em}
+}
+@media(max-height:550px) and (min-width:701px) {
+  #tabs {max-height:calc(100svh - 130px);top:54%!important}
+  #arena.field .ar-keys {display:none}
+  #arena.field .ar-tr {left:12px;bottom:6px}
+  #arena.field .ar-btns {scale:.78;transform-origin:right bottom}
+  #rollBtn {min-width:144px;font-size:1rem;padding-block:8px}
+}
+
+body:not([data-tab=roll]) #arena.field .ar-info {visibility:hidden}
+body.hide-roll #arena.field .ar-top {padding-top:calc(110px + env(safe-area-inset-top))}
+@media(min-width:901px) {
+  body.hide-roll #arena.field .ar-info {position:absolute;left:50%;translate:-50% 0;top:calc(6px + env(safe-area-inset-top))}
+  body.hide-roll #arena.field .ar-top {padding-top:calc(12px + env(safe-area-inset-top))}
+  body.hide-roll .roller {top:calc(74px + env(safe-area-inset-top))}
+  body.hide-roll #hBuffs {justify-content:end;padding-right:14px;top:calc(143px + env(safe-area-inset-top))}
+}
+@media(max-width:700px) {
+  body.hide-roll .roller {top:calc(65px + env(safe-area-inset-top))}
+  body.hide-roll #arena.field .ar-top {padding-top:calc(125px + env(safe-area-inset-top))}
+  body.hide-roll #hBuffs {top:calc(195px + env(safe-area-inset-top))}
+}
+@media(max-width:400px) {
+  #arena.field .ar-sub {font-size:.58rem}
+  #arena.field .ar-time {font-size:.78rem}
+  #arena.field .ar-time::before,#arena.field .ar-time::after {margin-inline:5px}
+}
+/* 抽選中の星図と、確定時に広がる光 */
+.roller .crest {width:var(--gem)}
+.roller.faded :is(.crest,.orbit,.prism,.roll-ring,.roll-name) {animation-play-state:paused}
+body:not(.hide-roll) .roller::before {content:'';position:absolute;inset:-18% -9%;z-index:-2;background:radial-gradient(ellipse,#05112cf5 5%,#04102bd6 36%,transparent 71%)}
+.roller .roll-name-wrap {max-width:100%;min-width:0}
+.roller .roll-meta {border-radius:999px;background:#040d26d9;border:1px solid color-mix(in srgb,var(--rc,#a3ddff) 54%,transparent);padding:3px 16px;margin-top:6px}
+.roller .roll-ring {width:calc(var(--gem)*2.8)}
+.roller .roll-name {font-weight:900;text-wrap:balance}
+body:not(.hide-roll) .roller::after {content:'';position:absolute;top:calc(var(--gem)*.5);left:50%;translate:-50% -50%;width:calc(var(--gem)*1.35);aspect-ratio:1;border-radius:50%;border:1px solid var(--rc,#fff);box-shadow:0 0 15px var(--rc),inset 0 0 15px var(--rc);opacity:0;z-index:-1}
+#cutscene:not(.sealed) .cs-name {font-weight:900}
+#cutscene:not(.sealed) .burst::before {content:'';position:absolute;inset:28%;border-radius:50%;border:6px double var(--cc);outline:2px dashed var(--cc);outline-offset:18px;background:repeating-conic-gradient(var(--cc) 0 1deg,transparent 1deg 6deg);mask:radial-gradient(closest-side,transparent 87%,black 88%)}
+@media(prefers-reduced-motion:no-preference) {
+  #paint {animation:breeze 20s ease-in-out infinite alternate}
+  .login-card,#arena.field .ar-cv {animation:arrive .65s ease-out both}
+  #loginBtn::after,#rollBtn:not(:disabled) span::after {animation:sheen 5s 1s infinite ease-in-out}
+  .ar-banner.map {animation:mapName 1.4s both}
+  .roller.spinning::after {animation:gather var(--duration) ease-in both}
+  .roller.revealed::after {animation:ripple .94s ease-out both}
+  #cutscene:not(.sealed) .burst::before {animation:spin 38s linear reverse infinite}
+  #main .tcard:nth-child(-n+18) {animation:arrive .32s both}
+  #main .tcard:nth-child(3n+2) {animation-delay:.05s}
+  #main .tcard:nth-child(3n) {animation-delay:.1s}
+}
+@keyframes breeze {to {transform:scale(1.04) translateX(-.55%)}}
+@keyframes arrive {from {opacity:0;translate:0 9px}}
+@keyframes sheen {0% {transform:translateX(-150%) skewX(-26deg)} 25%,100% {transform:translateX(620%) skewX(-26deg)}}
+@keyframes mapName {0% {opacity:0;transform:translateY(12px)} 20%,71% {opacity:1;transform:none} 100% {opacity:0;transform:translateY(-9px)}}
+@keyframes gather {0% {opacity:0;scale:1.6} 30% {opacity:.65} 100% {opacity:1;scale:.48}}
+@keyframes ripple {0% {opacity:1;scale:.48} 100% {opacity:0;scale:1.95}}

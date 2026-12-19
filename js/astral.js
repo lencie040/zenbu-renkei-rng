@@ -60,7 +60,9 @@ export function crest() {
 }
 
 export function initArt() {
-  paintSky(document.getElementById('paint'));
+  const paint=document.getElementById('paint');
+  paint.addEventListener('error',()=>paintSky(paint),{once:true});
+  paint.src='assets/sky-garden.webp';
   for (const b of document.querySelectorAll('.tabs button')) b.querySelector('i').innerHTML=icon(b.dataset.go);
   for (const k of ['coin','luck','rolls']) document.querySelector('.chip.'+k+' i').innerHTML=icon(k);
   for (const q of ['.login-card','.roller']) document.querySelector(q).insertAdjacentHTML('afterbegin',crest());
