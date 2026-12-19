@@ -1,14 +1,14 @@
 // やり込み要素：実績（勲章）・称号の熟練度・デイリーミッション
 // 画面は main.js。ここはデータと計算だけ。
-import { AREAS, TITLES, TREE } from './data.js?v=1.13.0';
+import { AREAS, TITLES, TREE } from './data.js?v=1.14.0';
 const c0 = (area) => TITLES.filter((t) => t.area === area).length; // エリア限定の称号の数
 
 // ---- 称号の熟練度（同じ称号を引いた回数で★が上がる） ----
-export const STAR_AT = [1, 3, 10, 30, 100, 300]; // ★0〜★5 に必要な所持数
+export const STAR_AT = [1, 3, 10, 30, 100, 300, 1000, 3000]; // ★0〜★7 に必要な所持数（★6・★7 はツリーの「限界突破」で解禁）
 export const STAR_BONUS = 0.04;                     // 装備中のメイン称号：★1つにつき HP・攻撃・防御 +4%
-export const starOf = (count) => { let s = -1; STAR_AT.forEach((n, i) => { if ((count || 0) >= n) s = i; }); return Math.max(0, s); };
-export const nextStarAt = (count) => STAR_AT.find((n) => (count || 0) < n) ?? null;
-export const stars = (s) => '★'.repeat(s) + '☆'.repeat(5 - s);
+export const starOf = (count, max = 5) => { let s = 0; STAR_AT.forEach((n, i) => { if (i <= max && (count || 0) >= n) s = i; }); return s; };
+export const nextStarAt = (count, max = 5) => STAR_AT.slice(0, max + 1).find((n) => (count || 0) < n) ?? null;
+export const stars = (s, max = 5) => '★'.repeat(s) + '☆'.repeat(Math.max(0, max - s));
 
 // ---- 勲章（実績を受け取るともらえる。1個につき Luck +1%、上限 +60%） ----
 export const MEDAL_LUCK = 0.01, MEDAL_CAP = 100;
@@ -28,6 +28,7 @@ export const ACHIEVEMENTS = [
   ...steps('exalt', '図鑑', '全界に至る', '全界級以上を {n} 種類集める', (c) => c.ownedAtLeast(6), [1, 3], (g, i) => 20000 * 5 ** i),
   ...steps('trans', '図鑑', '超越者', '超越級を {n} 種類集める', (c) => c.ownedAtLeast(7), [1], () => 200000),
   ...steps('star', '熟練', '熟練の証', '★5の称号を {n} 種類にする', (c) => c.star5, [1, 3, 10, 25], (g, i) => 300 * 4 ** i),
+  ...steps('star7', '熟練', '限界の先へ', '★7の称号を {n} 種類にする（ツリーの「限界突破」が必要）', (c) => c.star7, [1, 5, 20], (g, i) => 5000 * 5 ** i),
   ...steps('dup', '熟練', '重ね引き', '★3以上の称号を {n} 種類にする', (c) => c.star3, [5, 15, 40], (g, i) => 200 * 4 ** i),
   ...steps('coin', 'コイン', 'コイン長者', '累計 {n} コイン稼ぐ', (c) => c.coinsEarned, [1000, 10000, 100000, 1000000], (g, i) => Math.round(g / 10)),
   ...steps('pve', 'バトル', 'ステージ制覇', 'PvE を合計 {n} ステージ初クリア', (c) => c.pveCleared, [5, 15, 30, 50], (g, i) => 200 * 3 ** i),

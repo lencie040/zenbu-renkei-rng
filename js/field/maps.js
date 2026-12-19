@@ -1,7 +1,7 @@
 // 箱庭マップ。広場（ハブ）・各エリアの3マップ（草むら→奥地→ボスの間）・闘技場。
 // 座標は x（左右）と z（手前が＋）。w, d はマップの半分の幅・奥行き。
 // ポータルはマップの端に置き、to のマップの at ポータルの前に出る。
-import { AREAS } from '../data.js?v=1.13.0';
+import { AREAS } from '../data.js?v=1.14.0';
 
 export const HUB = 'hub', ARENA = 'arena', TOWER = 'tower';
 export const MAPS = {};

@@ -2,21 +2,21 @@
 import {
   USERS, RARITY, TITLES, TITLE, GAMES, GAME, AREAS, AREA, TREE, NODE, POTIONS, ROMAN,
   SKILL_TYPES, PASSIVES, SHAPES, titleStats, dupCoins, BASE_ROLL_TIME, skillParams,
-} from './data.js?v=1.13.0';
+} from './data.js?v=1.14.0';
 import { refreshLevels } from './achievements.js';
 import { journal } from './journal.js';
 import { medal } from './festival.js';
-import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.13.0';
-import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.13.0';
-import { FieldNet } from './field/net.js?v=1.13.0';
-import { MAPS, HUB, ARENA, TOWER, portalPos, arrivePos } from './field/maps.js?v=1.13.0';
-import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS,
-  weekOf, weeklyFor, weeklyOf, WEEKLY_BONUS, WEEKLY_POTION, LOGIN, BEASTS, BEAST_AT, BOSS_AT, BEAST_RANK, BEAST_COIN, BEAST_STAT, BEAST_MAX, beastStar, beastStars, beastPrize } from './yarikomi.js?v=1.13.0';
+import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.14.0';
+import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.14.0';
+import { FieldNet } from './field/net.js?v=1.14.0';
+import { MAPS, HUB, ARENA, TOWER, portalPos, arrivePos } from './field/maps.js?v=1.14.0';
+import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS,
+  weekOf, weeklyFor, weeklyOf, WEEKLY_BONUS, WEEKLY_POTION, LOGIN, BEASTS, BEAST_AT, BOSS_AT, BEAST_RANK, BEAST_COIN, BEAST_STAT, BEAST_MAX, beastStar, beastStars, beastPrize } from './yarikomi.js?v=1.14.0';
 
-import { crest, scatter, initArt, icon } from './astral.js?v=1.13.0';
-import { sealCanvas } from './seal.js?v=1.13.0';
+import { crest, scatter, initArt, icon } from './astral.js?v=1.14.0';
+import { sealCanvas } from './seal.js?v=1.14.0';
 initArt();
-const VERSION = '1.13.0';
+const VERSION = '1.14.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -86,7 +86,10 @@ function buffVal(kind) {
 // 天井の気配：ミシック未満が続いた回数ぶん Luck が上がる
 const pityLuck = () => (has('pity') ? Math.min(treeSum('pityCap'), (SV.pity || 0) * treeSum('pityRate')) : 0);
 const autoLuck = () => (autoOn ? treeSum('autoLuck') : 0);
-function luckBase() { return treeLuck() + medalLuck(SV) + buffVal('luck') + autoLuck() + pityLuck(); }
+const medalL = () => Math.min(MEDAL_CAP + treeSum('medalCap'), SV.medals || 0) * 0.01; // 勲章の Luck（上限はツリーで上がる）
+const SMAX = () => (has('star6') ? 7 : 5); // 熟練度★の上限
+const beastMul = () => 1 + treeSum('beastMul');
+function luckBase() { return treeLuck() + medalL() + buffVal('luck') + autoLuck() + pityLuck(); }
 // その回だけ Luck を掛け算するもの（[表示, 倍率]）
 function luckMults(rollNo) {
   const m = [];
@@ -127,7 +130,7 @@ function pool(area = SV.area) {
 function potionTierMax() { return has('p3') ? 3 : has('p2') ? 2 : has('p1') ? 1 : 0; }
 function myFighter() {
   const ids = [SV.equip[0] || 'b01', has('sub') && !TITLE[SV.equip[1]]?.sealed ? SV.equip[1] : null].filter(Boolean);
-  const m = starOf(SV.inv[ids[0]]) * STAR_BONUS + beastStars(SV) * BEAST_STAT; // メイン称号の熟練度★と討伐図鑑の★
+  const m = starOf(SV.inv[ids[0]], SMAX()) * STAR_BONUS + beastStars(SV) * BEAST_STAT * beastMul(); // メイン称号の熟練度★と討伐図鑑の★
   return playerFighter(dispName(USER), ids, {
     hp: treeSum('hp') + m + potStat('hp'), atk: treeSum('atk') + m + potStat('atk'), def: treeSum('def') + m + potStat('def'),
     spd: treeSum('spd') + potStat('spd'), crit: treeSum('crit') + potStat('crit'), critMul: treeSum('critMul'), regen: treeSum('regen') + potStat('regen'),
@@ -346,9 +349,9 @@ function updateHeader() {
   coins.textContent = fmt(SV.coins);
   const luck = luckFor(SV.rolls + 1);
   $('#hLuck').textContent = Math.round(luck * 100) + '%';
-  $('.chip.luck').classList.toggle('boosted', luck > treeLuck() + medalLuck(SV) + 1e-9);
+  $('.chip.luck').classList.toggle('boosted', luck > treeLuck() + medalL() + 1e-9);
   const P100 = (v) => Math.round(v * 100) + '%';
-  $('.chip.luck').title = `Luck（ツリー ${P100(treeLuck())}${SV.medals ? ` ＋勲章 ${P100(medalLuck(SV))}` : ''}${buffVal('luck') ? ` ＋ポーション ${P100(buffVal('luck'))}` : ''}${autoLuck() ? ` ＋オート ${P100(autoLuck())}` : ''}${pityLuck() ? ` ＋天井 ${P100(pityLuck())}` : ''}${luckMults(SV.rolls + 1).map(([t, x]) => `・次は${t} ×${x}`).join('')}）`;
+  $('.chip.luck').title = `Luck（ツリー ${P100(treeLuck())}${SV.medals ? ` ＋勲章 ${P100(medalL())}` : ''}${buffVal('luck') ? ` ＋ポーション ${P100(buffVal('luck'))}` : ''}${autoLuck() ? ` ＋オート ${P100(autoLuck())}` : ''}${pityLuck() ? ` ＋天井 ${P100(pityLuck())}` : ''}${luckMults(SV.rolls + 1).map(([t, x]) => `・次は${t} ×${x}`).join('')}）`;
   $('#hRolls').textContent = fmt(SV.rolls);
   renderBuffs(); updateYBadge();
 }
@@ -496,9 +499,9 @@ async function doRoll() {
   if (has('pity')) SV.pity = res.tier >= 5 ? 0 : (SV.pity || 0) + 1;
   SV.coins += coins; earn(coins);
   track('roll'); if (res.tier >= 2) track('rare'); if (res.tier >= 3) track('epic'); if (isNew) track('new');
-  const st0 = starOf(SV.inv[res.id] - 1), st1 = starOf(SV.inv[res.id]);
+  const st0 = starOf(SV.inv[res.id] - 1, SMAX()), st1 = starOf(SV.inv[res.id], SMAX());
   if (!isNew && st1 > st0 && SV.equip[0] === res.id) setTimeout(refreshMe, 0);
-  if (!isNew && st1 > st0) toast(`<b class="t${res.tier}">「${esc(res.name)}」</b>の熟練度が ${stars(st1)} に上がった！`, colorOf(res.tier));
+  if (!isNew && st1 > st0) toast(`<b class="t${res.tier}">「${esc(res.name)}」</b>の熟練度が ${stars(st1, SMAX())} に上がった！`, colorOf(res.tier));
   if (!SV.best || res.n > (TITLE[SV.best]?.n || 0)) SV.best = res.id;
   const previousMain = SV.equip[0];
   let equippedNow = false;
@@ -649,7 +652,7 @@ function renderTitles() {
 }
 
 function titleQuantity(n) {
-  const rank = starOf(n);
+  const rank = starOf(n, SMAX());
   return (rank ? `<i class="mstar">${'★'.repeat(rank)}</i> ` : '') + '×' + fmt(n);
 }
 
@@ -726,7 +729,7 @@ function openTitle(id) {
     ${t.seal ? sealListHTML(t) : ''}
     ${t.sealed ? '<p class="note seal-note">封印級の称号はサブに装備できません。固有スキルはこの称号だけの能力です。</p>' : ''}
     ${t.accent&&canHave(t)?'<button data-demo class="btn small demo-btn">▷ 演出を見る</button>':''}
-    ${own ? `<div class="skill-box"><b>熟練度 <span class="mstar">${stars(starOf(own))}</span></b><small>メインに装備すると HP・攻撃・防御 +${Math.round(starOf(own) * STAR_BONUS * 100)}%（★1つにつき +${STAR_BONUS * 100}%）${nextStarAt(own) ? `。次の★まで あと${fmt(nextStarAt(own) - own)}枚` : '。最大です'}</small></div>` : ''}
+    ${own ? `<div class="skill-box"><b>熟練度 <span class="mstar">${stars(starOf(own, SMAX()), SMAX())}</span></b><small>メインに装備すると HP・攻撃・防御 +${Math.round(starOf(own, SMAX()) * STAR_BONUS * 100)}%（★1つにつき +${STAR_BONUS * 100}%）${nextStarAt(own, SMAX()) ? `。次の★まで あと${fmt(nextStarAt(own, SMAX()) - own)}枚` : '。最大です'}</small></div>` : ''}
     <p class="note">所持数 ${fmt(own)}${SV.first[id] ? `・初入手 ${new Date(SV.first[id]).toLocaleDateString('ja-JP')}` : ''}</p>
     ${t.sealed ? sealCanvas() : ''}
     <div class="m-actions">
@@ -802,7 +805,7 @@ const CID = Math.random().toString(36).slice(2, 10);
 const PVP_DMG = 0.1; // 対人戦は長めに遊べるよう与ダメージを下げる
 const worldRoot = $('#arena');
 let FMOD = null, FW = null, entering = null, AVATAR = null, lockToastT = 0;
-const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.13.0'), import('./action/sim.js?v=1.13.0')])
+const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.14.0'), import('./action/sim.js?v=1.14.0')])
   .then(([v, s]) => ({ ...v, ...s })).catch((e) => { FMOD = null; throw e; }));
 const mapOpen = (id) => { const m = MAPS[id]; return !!m && (m.kind === 'hub' || m.kind === 'arena' || m.kind === 'tower' || areaOpen(m.area)); };
 const multiOn = () => SV.settings.multi !== false;
@@ -1010,7 +1013,7 @@ function foeReward(u) {
     if (u.owner === CID) FW.bossT = 45;
   } else SV.pve[A.id] = Math.max(SV.pve[A.id] || 0, Math.min(9, Math.floor(SV.kills[A.id] / 12)));
   track('pve');
-  coins = Math.round(coins * (1 + treeSum('killCoin') + beastStars(SV) * BEAST_COIN) * (u.boss && has('bossHunt') ? 2 : 1));
+  coins = Math.round(coins * (1 + treeSum('killCoin') + beastStars(SV) * BEAST_COIN * beastMul()) * (u.boss && has('bossHunt') ? 2 : 1));
   SV.coins += coins; earn(coins);
   const bh = u.boss && has('bossHunt');
   const pot = dropPotion(u.boss ? (bh ? 0.85 : 0.55) : 0.04, idx + (bh ? 2 : 0));
@@ -1063,11 +1066,11 @@ function towerWave(F) {
 function towerClear(F) {
   if (!F) return;
   const m = towerM(F), T = SV.tower || (SV.tower = { best: 0, runs: 0, floors: 0 });
-  let coins = Math.round(6 * Math.pow(m, 1.5) * (F % 10 === 0 ? 5 : 1) * (1 + treeSum('killCoin')));
+  let coins = Math.round(6 * Math.pow(m, 1.5) * (F % 10 === 0 ? 5 : 1) * (1 + treeSum('killCoin')) * (1 + treeSum('towerCoin')));
   let extra = '';
   T.floors = (T.floors || 0) + 1;
   if (F > (T.best || 0)) {
-    T.best = F; coins += Math.round(40 * Math.pow(m, 1.4)); extra = '　🏅最高記録！';
+    T.best = F; coins += Math.round(40 * Math.pow(m, 1.4) * (1 + treeSum('towerCoin'))); extra = '　🏅最高記録！';
     if (F % 10 === 0) {
       const key = F >= 50 ? 'once3' : F >= 30 ? 'once2' : 'once1';
       SV.medals = (SV.medals || 0) + 1; SV.potions[key] = (SV.potions[key] || 0) + 1;
@@ -1080,7 +1083,7 @@ function towerClear(F) {
 }
 function towerKill(u) {
   const F = FW.tower.floor, m = u.m || 1;
-  const coins = Math.max(1, Math.round(1.5 * Math.pow(m, 1.5) * (1 + treeSum('killCoin') + beastStars(SV) * BEAST_COIN)));
+  const coins = Math.max(1, Math.round(1.5 * Math.pow(m, 1.5) * (1 + treeSum('killCoin') + beastStars(SV) * BEAST_COIN * beastMul()) * (1 + treeSum('towerCoin'))));
   SV.kills.tower = (SV.kills.tower || 0) + 1;
   SV.coins += coins; earn(coins); track('pve');
   FW.view.float?.(u, `+${fmt(coins)}🪙`, 'coin');
@@ -1399,10 +1402,10 @@ function track(key, n = 1) {
 }
 function achCtx() {
   const owned = TITLES.filter((t) => SV.inv[t.id]);
-  const st = owned.map((t) => starOf(SV.inv[t.id]));
+  const st = owned.map((t) => starOf(SV.inv[t.id], SMAX()));
   return {
     rolls: SV.rolls, owned: owned.length, ownedAtLeast: (tier) => owned.filter((t) => t.tier >= tier).length,
-    star5: st.filter((x) => x >= 5).length, star3: st.filter((x) => x >= 3).length,
+    star5: st.filter((x) => x >= 5).length, star7: st.filter((x) => x >= 7).length, star3: st.filter((x) => x >= 3).length,
     coinsEarned: SV.earned || 0, pvpW: SV.pvp.w, linked: linkedSet().size, dailyDays: SV.dailyDays || 0,
     pveCleared: AREAS.reduce((a, x) => a + Math.min(10, SV.pve[x.id] || 0), 0),
     bossCleared: AREAS.filter((x) => (SV.pve[x.id] || 0) >= 10).length,
@@ -1431,13 +1434,13 @@ function loginBonus() {
   const y = new Date(); y.setDate(y.getDate() - 1);
   L.streak = L.day === `${y.getFullYear()}-${y.getMonth() + 1}-${y.getDate()}` ? L.streak + 1 : 1;
   L.day = day; L.total = (L.total || 0) + 1;
-  const n = (L.streak - 1) % 7, r = LOGIN[n];
-  SV.coins += r.coins; earn(r.coins);
+  const n = (L.streak - 1) % 7, r = LOGIN[n], coins = Math.round(r.coins * (1 + treeSum('loginMul')));
+  SV.coins += coins; earn(coins);
   if (r.pot) SV.potions[r.pot] = (SV.potions[r.pot] || 0) + 1;
   if (r.medal) SV.medals = (SV.medals || 0) + r.medal;
   save(); updateHeader(); updateYBadge();
   const pot = r.pot ? '　' + potionLabel({ kind: r.pot.slice(0, -1), tier: +r.pot.slice(-1) }) : '';
-  setTimeout(() => toast(`🎁 ログインボーナス ${n + 1}日目！ 🪙+${fmt(r.coins)}${pot}${r.medal ? '・🎖+1' : ''}`, '#ffcb3d'), 1200);
+  setTimeout(() => toast(`🎁 ログインボーナス ${n + 1}日目！ 🪙+${fmt(coins)}${pot}${r.medal ? '・🎖+1' : ''}`, '#ffcb3d'), 1200);
 }
 const potName = (key) => potionLabel({ kind: key.slice(0, -1), tier: +key.slice(-1) });
 let yariGroup = 'すべて';
@@ -1454,11 +1457,11 @@ function renderYari() {
   const wk = weeklyOf(SV, weekOf()), ws = weeklyFor(wk.week), wAll = ws.every((m) => wk.got[m.id]);
   const weekly = ws.map((m) => {
     const v = Math.min(m.goal, wk.p[m.key] || 0), ok = v >= m.goal, got = wk.got[m.id];
-    return `<li class="${got ? 'got' : ok ? 'ready' : ''}"><div><b>${esc(m.text)}</b>${bar(v, m.goal)}<small>${fmt(v)} / ${fmt(m.goal)}・🪙${fmt(m.coins)}・🎖1</small></div>
+    return `<li class="${got ? 'got' : ok ? 'ready' : ''}"><div><b>${esc(m.text)}</b>${bar(v, m.goal)}<small>${fmt(v)} / ${fmt(m.goal)}・🪙${fmt(m.coins * (1 + treeSum('loginMul')))}・🎖1</small></div>
       ${got ? '<span class="ydone">受取済み</span>' : `<button class="btn small ${ok ? 'primary' : ''}" data-wm="${m.id}" ${ok ? '' : 'disabled'}>受け取る</button>`}</li>`;
   }).join('');
   const L = SV.login || { streak: 0, total: 0 }, ln = (Math.max(1, L.streak) - 1) % 7;
-  const login = LOGIN.map((r, i) => `<div class="lday ${i < ln || (i === ln && L.day === today()) ? 'got' : ''} ${i === ln ? 'now' : ''}"><small>${i + 1}日目</small><b>🪙${fmt(r.coins)}</b>${r.pot ? `<small>${POTIONS[r.pot.slice(0, -1)].icon}${ROMAN[+r.pot.slice(-1) - 1]}</small>` : ''}${r.medal ? '<small>🎖1</small>' : ''}</div>`).join('');
+  const login = LOGIN.map((r, i) => `<div class="lday ${i < ln || (i === ln && L.day === today()) ? 'got' : ''} ${i === ln ? 'now' : ''}"><small>${i + 1}日目</small><b>🪙${fmt(Math.round(r.coins * (1 + treeSum('loginMul'))))}</b>${r.pot ? `<small>${POTIONS[r.pot.slice(0, -1)].icon}${ROMAN[+r.pot.slice(-1) - 1]}</small>` : ''}${r.medal ? '<small>🎖1</small>' : ''}</div>`).join('');
   const bs = beastStars(SV), opened = new Set([...document.querySelectorAll('#yariBody details.beast[open]')].map((x) => x.dataset.a));
   const beast = AREAS.map((A) => {
     const list = BEASTS.filter((b) => b.area === A.id), st = list.reduce((x, b) => x + beastStar(SV.beast?.[b.name], b.boss), 0);
@@ -1475,7 +1478,7 @@ function renderYari() {
   $('#yariBody').innerHTML = `
     <div class="panel ysum">
       <div><small>勲章</small><b>🎖 ${fmt(SV.medals || 0)}</b></div>
-      <div><small>勲章の Luck</small><b>+${Math.round(medalLuck(SV) * 100)}%</b><small>（上限 +${MEDAL_CAP}%・ツリーとは別枠）</small></div>
+      <div><small>勲章の Luck</small><b>+${Math.round(medalL() * 100)}%</b><small>（上限 +${MEDAL_CAP + treeSum('medalCap')}%・ツリーとは別枠）</small></div>
       <div><small>実績</small><b>${done} / ${ACHIEVEMENTS.length}</b></div>
     </div>
     <div class="panel">
@@ -1487,7 +1490,7 @@ function renderYari() {
     <div class="panel">
       <h3 class="yh">🗓️ 今週のウィークリーミッション</h3>
       <ul class="ylist">${weekly}</ul>
-      <div class="ybonus">${wk.bonus ? '✅ 今週のコンプリートボーナス 受取済み' : `<span>3つ全部受け取ると 🪙${fmt(WEEKLY_BONUS)}・🎖2・${potName(WEEKLY_POTION)}</span><button class="btn small ${wAll ? 'primary' : ''}" data-wbonus ${wAll ? '' : 'disabled'}>ボーナス</button>`}</div>
+      <div class="ybonus">${wk.bonus ? '✅ 今週のコンプリートボーナス 受取済み' : `<span>3つ全部受け取ると 🪙${fmt(WEEKLY_BONUS * (1 + treeSum('loginMul')))}・🎖2・${potName(WEEKLY_POTION)}</span><button class="btn small ${wAll ? 'primary' : ''}" data-wbonus ${wAll ? '' : 'disabled'}>ボーナス</button>`}</div>
       <p class="note">毎週月曜0時に入れ替わります。</p>
     </div>
     <div class="panel">
@@ -1497,7 +1500,7 @@ function renderYari() {
     </div>
     <div class="panel">
       <h3 class="yh">📖 討伐図鑑　★${fmt(bs)} / ${fmt(BEAST_MAX)}</h3>
-      <p class="note">冒険で倒した敵の種類ごとに★が付きます（通常の敵は ${BEAST_AT.join('・')}体、ボスは ${BOSS_AT.join('・')}体）。★が上がるとコインがもらえ、★1つにつき冒険で敵から得るコイン +${BEAST_COIN * 100}%、HP・攻撃・防御 +${BEAST_STAT * 100}%。今：コイン +${r1(bs * BEAST_COIN * 100)}%・HP/攻撃/防御 +${r1(bs * BEAST_STAT * 100)}%</p>
+      <p class="note">冒険で倒した敵の種類ごとに★が付きます（通常の敵は ${BEAST_AT.join('・')}体、ボスは ${BOSS_AT.join('・')}体）。★が上がるとコインがもらえ、★1つにつき冒険で敵から得るコイン +${r1(BEAST_COIN * 100 * beastMul())}%、HP・攻撃・防御 +${r1(BEAST_STAT * 100 * beastMul())}%。今：コイン +${r1(bs * BEAST_COIN * 100 * beastMul())}%・HP/攻撃/防御 +${r1(bs * BEAST_STAT * 100 * beastMul())}%</p>
       ${beast}
     </div>
     <div class="panel">
@@ -1512,8 +1515,8 @@ function renderYari() {
     </div>
     <div class="panel">
       <h3 class="yh">⭐ 称号の熟練度</h3>
-      <p class="note">同じ称号を引くほど★が上がります（所持 1・3・10・30・100・300 枚で ★0〜★5）。メインに装備した称号の★1つにつき、バトルの HP・攻撃・防御 +${STAR_BONUS * 100}%。</p>
-      <p class="note">★3以上：${fmt(c.star3)}種類　★5：${fmt(c.star5)}種類</p>
+      <p class="note">同じ称号を引くほど★が上がります（所持 1・3・10・30・100・300 枚で ★0〜★5。ツリーの「限界突破」で 1,000・3,000 枚の ★6・★7${has('star6') ? '：解禁済み' : ''}）。メインに装備した称号の★1つにつき、バトルの HP・攻撃・防御 +${STAR_BONUS * 100}%。</p>
+      <p class="note">★3以上：${fmt(c.star3)}種類　★5以上：${fmt(c.star5)}種類${has('star6') ? `　★7：${fmt(c.star7)}種類` : ''}</p>
     </div>`;
 }
 $('#yariBody').addEventListener('click', (e) => {
@@ -1531,14 +1534,16 @@ $('#yariBody').addEventListener('click', (e) => {
   } else if (b.dataset.wm) {
     const wk = weeklyOf(SV, weekOf()), m = weeklyFor(wk.week).find((x) => x.id === b.dataset.wm);
     if (!m || wk.got[m.id] || (wk.p[m.key] || 0) < m.goal) return;
-    wk.got[m.id] = true; SV.coins += m.coins; earn(m.coins); SV.medals = (SV.medals || 0) + 1;
-    toast(`🗓️ ${esc(m.text)} 🪙+${fmt(m.coins)}・🎖+1`, '#7ee08a');
+    const wc = m.coins * (1 + treeSum('loginMul'));
+    wk.got[m.id] = true; SV.coins += wc; earn(wc); SV.medals = (SV.medals || 0) + 1;
+    toast(`🗓️ ${esc(m.text)} 🪙+${fmt(wc)}・🎖+1`, '#7ee08a');
   } else if (b.hasAttribute('data-wbonus')) {
     const wk = weeklyOf(SV, weekOf());
     if (wk.bonus || !weeklyFor(wk.week).every((x) => wk.got[x.id])) return;
-    wk.bonus = true; SV.medals = (SV.medals || 0) + 2; SV.coins += WEEKLY_BONUS; earn(WEEKLY_BONUS);
+    const wb = WEEKLY_BONUS * (1 + treeSum('loginMul'));
+    wk.bonus = true; SV.medals = (SV.medals || 0) + 2; SV.coins += wb; earn(wb);
     SV.potions[WEEKLY_POTION] = (SV.potions[WEEKLY_POTION] || 0) + 1;
-    toast(`🗓️ ウィークリーコンプリート！ 🪙+${fmt(WEEKLY_BONUS)}・🎖+2・${potName(WEEKLY_POTION)}`, '#ffcb3d');
+    toast(`🗓️ ウィークリーコンプリート！ 🪙+${fmt(wb)}・🎖+2・${potName(WEEKLY_POTION)}`, '#ffcb3d');
   } else if (b.hasAttribute('data-dbonus')) {
     const d = dailyOf(SV, today());
     if (d.bonus || !missionsFor(d.day).every((x) => d.got[x.id])) return;
