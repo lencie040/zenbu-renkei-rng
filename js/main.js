@@ -2,20 +2,20 @@
 import {
   USERS, RARITY, TITLES, TITLE, GAMES, GAME, AREAS, AREA, TREE, NODE, POTIONS, ROMAN,
   SKILL_TYPES, PASSIVES, SHAPES, titleStats, dupCoins, BASE_ROLL_TIME, skillParams,
-} from './data.js?v=1.9.3';
+} from './data.js?v=1.9.5';
 import { refreshLevels } from './achievements.js';
 import { journal } from './journal.js';
 import { medal } from './festival.js';
-import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.9.3';
-import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.9.3';
-import { FieldNet } from './field/net.js?v=1.9.3';
-import { MAPS, HUB, ARENA, portalPos, arrivePos } from './field/maps.js?v=1.9.3';
-import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS } from './yarikomi.js?v=1.9.3';
+import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.9.5';
+import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.9.5';
+import { FieldNet } from './field/net.js?v=1.9.5';
+import { MAPS, HUB, ARENA, portalPos, arrivePos } from './field/maps.js?v=1.9.5';
+import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS } from './yarikomi.js?v=1.9.5';
 
-import { crest, scatter, initArt, icon } from './astral.js?v=1.9.3';
-import { sealCanvas } from './seal.js?v=1.9.3';
+import { crest, scatter, initArt, icon } from './astral.js?v=1.9.5';
+import { sealCanvas } from './seal.js?v=1.9.5';
 initArt();
-const VERSION = '1.9.3';
+const VERSION = '1.9.5';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -35,7 +35,7 @@ function freshSave() {
   return {
     v: 1, coins: 0, rolls: 0, inv: {}, first: {}, equip: [null, null], tree: { root: true },
     potions: {}, buffs: [], area: 'grass', pve: {}, pvp: { w: 0, l: 0 }, ghost: {}, linked: {}, codes: {},
-    recent: [], best: null, pity: 0, bankAt: 0, map: 'hub', kills: {}, sealPending: [], medals: 0, ach: {}, daily: null, dailyDays: 0, earned: 0, settings: { sound: true, cutMin: 1000, auto: false, autoEquip: true, autoBattle: false, multi: true, hideRoll: false }, created: Date.now(),
+    recent: [], best: null, pity: 0, bankAt: 0, map: 'hub', kills: {}, sealPending: [], medals: 0, ach: {}, daily: null, dailyDays: 0, earned: 0, settings: { sound: true, cutMin: 1000, auto: false, autoEquip: true, autoBattle: false, multi: true, hideRoll: false, showLucky: false }, created: Date.now(),
   };
 }
 function loadSave(u) {
@@ -350,13 +350,25 @@ function updateHeader() {
   $('#hRolls').textContent = fmt(SV.rolls);
   renderBuffs(); updateYBadge();
 }
+// ラッキーロール（10回ごと・7回ごと・100回ごと）まであと何回か。設定でONのときだけ出す
+const LUCKY = [['lucky10', 10, '🔟', '×2'], ['lucky7', 7, '7️⃣', '×1.5'], ['miracle', 100, '💯', '×10']];
+function luckyChips() {
+  if (!SV.settings.showLucky) return '';
+  return LUCKY.filter(([id]) => has(id)).map(([, k, ic, x]) => {
+    const n = k - (SV.rolls % k); // 次のロールを1回目として数える
+    return `<span class="buff lucky${n === 1 ? ' now' : ''}" title="${k}回ごとのロールは Luck ${x}">${ic} ${n === 1 ? `次が${x}！` : `あと${n}回`}</span>`;
+  }).join('');
+}
 function renderBuffs() {
   const now = Date.now();
   SV.buffs = SV.buffs.filter((b) => b.until > now);
-  $('#hBuffs').innerHTML = SV.buffs.map((b) => {
+  $('#hBuffs').innerHTML = luckyChips() + SV.buffs.map((b) => {
     const P = POTIONS[b.kind], s = Math.ceil((b.until - now) / 1000);
     return `<span class="buff" style="border-color:${P.color};color:${P.color}">${P.icon} ${P.name.replace('ポーション', '')}${ROMAN[b.tier - 1]} ${buffLeft(b, s)}</span>`;
   }).join('');
+  // 効果中の表示が出ている間は、その高さぶん冒険画面の上の表示（HPなど）を下げて重ならないようにする
+  const hb = $('#hBuffs'), h = hb.innerHTML ? hb.offsetHeight + 6 : 0;
+  if (h !== +document.body.dataset.buffsH) { document.body.dataset.buffsH = h; document.body.style.setProperty('--buffs-h', h + 'px'); }
 }
 const buffLeft = (b, s) => (b.left ? `残り${b.left}回` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
 function tickBuffs() {
@@ -787,7 +799,7 @@ const CID = Math.random().toString(36).slice(2, 10);
 const PVP_DMG = 0.1; // 対人戦は長めに遊べるよう与ダメージを下げる
 const worldRoot = $('#arena');
 let FMOD = null, FW = null, entering = null, AVATAR = null, lockToastT = 0;
-const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.9.3'), import('./action/sim.js?v=1.9.3')])
+const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.9.5'), import('./action/sim.js?v=1.9.5')])
   .then(([v, s]) => ({ ...v, ...s })).catch((e) => { FMOD = null; throw e; }));
 const mapOpen = (id) => { const m = MAPS[id]; return !!m && (m.kind === 'hub' || m.kind === 'arena' || areaOpen(m.area)); };
 const multiOn = () => SV.settings.multi !== false;
@@ -1192,7 +1204,7 @@ function renderPotions() {
   const max = potionTierMax();
   $('#potionSub').textContent = max ? `敵を倒すと確率でポーション I〜${ROMAN[max - 1]} が手に入ります` : 'スキルツリーの「ポーション I 解禁」で、敵を倒した時にポーションが手に入るようになります';
   const avail = new Set(potionKinds());
-  const cards = Object.entries(POTIONS).filter(([kind]) => avail.has(kind) || P.tiers.some((_, i) => SV.potions[kind + (i + 1)] > 0)).flatMap(([kind, P]) => P.tiers.map((t, i) => {
+  const cards = Object.entries(POTIONS).filter(([kind, P]) => avail.has(kind) || P.tiers.some((_, i) => SV.potions[kind + (i + 1)] > 0)).flatMap(([kind, P]) => P.tiers.map((t, i) => {
     const key = kind + (i + 1), n = SV.potions[key] || 0;
     const how = P.instant ? 'すぐ効く' : P.charge ? `${t.n}回` : `${Math.round(t.min * potDurMul() * 10) / 10}分`;
     const brew = has('brew') && i < P.tiers.length - 1 ? `<button class="btn small" data-brew="${key}" ${n >= 3 ? '' : 'disabled'} title="3個で ${P.name} ${ROMAN[i + 1]} を1個">調合</button>` : '';
@@ -1420,6 +1432,7 @@ function renderSettings() {
       <h3>マップ・マルチプレイ</h3>
       <div class="set-row"><label for="sMulti">同じマップの人と一緒に遊ぶ（マルチプレイ）</label><input type="checkbox" id="sMulti" ${multiOn() ? 'checked' : ''}></div>
       <p class="note">ONのとき、同じマップにいる人が見え、協力して敵を倒せます。闘技場ではプレイヤー同士で戦えます。</p>
+      ${LUCKY.some(([id]) => has(id)) ? `<div class="set-row"><label for="sLucky">ラッキーロール（${LUCKY.filter(([id]) => has(id)).map(([, k, ic, x]) => `${ic}${k}回ごと${x}`).join('・')}）まであと何回かを、画面の左上に常に表示</label><input type="checkbox" id="sLucky" ${SV.settings.showLucky ? 'checked' : ''}></div>` : ''}
       ${has('hide') ? `<div class="set-row"><label for="sHide">ハイドロール（ロールを画面の一番上に小さく出す）</label><input type="checkbox" id="sHide" ${SV.settings.hideRoll ? 'checked' : ''}></div>` : ''}
     </div>
     <div class="panel">
@@ -1444,6 +1457,7 @@ $('#settingsBody').addEventListener('change', (e) => {
   if (e.target.id === 'sAutoEq') SV.settings.autoEquip = e.target.checked;
   if (e.target.id === 'sCut') SV.settings.cutMin = +e.target.value;
   if (e.target.id === 'sHide') { SV.settings.hideRoll = e.target.checked; applyHide(); }
+  if (e.target.id === 'sLucky') { SV.settings.showLucky = e.target.checked; renderBuffs(); }
   if (e.target.id === 'sMulti') { SV.settings.multi = e.target.checked; save(); if (FW) { const me = FW.world.me; enterMap(FW.map.id, null, { x: me.x, z: me.z, face: me.face }); } }
   if (e.target.id === 'avFile') setAvatar(e.target.files[0]);
   save();

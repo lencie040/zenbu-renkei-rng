@@ -87,3 +87,8 @@ body.hide-roll #arena.field .ar-top { padding-top: calc(100px + env(safe-area-in
 
 /* ポーション：使う・調合ボタン */
 .pot .pbtns { display: flex; flex-direction: column; gap: 6px; }
+
+/* ラッキーロールまでの回数 */
+.buff.lucky { border-color: #ffcb3d88; color: #ffe9a8; }
+.buff.lucky.now { border-color: #ffcb3d; color: #fff; background: rgba(255, 203, 61, .28); box-shadow: 0 0 10px rgba(255, 203, 61, .6); font-weight: 900; }
+#arena .ar-top { margin-top: var(--buffs-h, 0px); }
