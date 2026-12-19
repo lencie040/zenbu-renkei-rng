@@ -155,3 +155,39 @@ body:not(.hide-roll) .roller::after {content:'';position:absolute;top:calc(var(-
 @keyframes mapName {0% {opacity:0;transform:translateY(12px)} 20%,71% {opacity:1;transform:none} 100% {opacity:0;transform:translateY(-9px)}}
 @keyframes gather {0% {opacity:0;scale:1.6} 30% {opacity:.65} 100% {opacity:1;scale:.48}}
 @keyframes ripple {0% {opacity:1;scale:.48} 100% {opacity:0;scale:1.95}}
+
+/* 連続ロール中も一覧と操作ボタンの座標を固定する。履歴は枠内でスクロール。 */
+#recent {
+  --row: 2.35rem;
+  height: calc(3 * var(--row) + 8px);
+  grid-auto-rows: var(--row);
+  align-content: start;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+#recent li {align-items:center;min-width:0;line-height:1.2}
+#recent li:first-child {animation:none}
+#recent li span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#titleGrid .tcard:not(.debut-card) {grid-template-rows:auto auto auto minmax(1.25rem,auto)}
+#titleGrid .ct {font-variant-numeric:tabular-nums}
+#titleCount {font-variant-numeric:tabular-nums}
+#app .chip b {text-align:center;min-width:4ch}
+#app .luck b {min-width:5ch}
+@media(max-width:480px) {
+  #app .chip b {min-width:3ch}
+  #app .luck b {min-width:4ch}
+  #recent {height:calc(2 * var(--row) + 4px)}
+}
+
+/* 名前や獲得情報が折り返しても結晶・称号の基準位置は変えない。 */
+body:not(.hide-roll) #roller {
+  --name-size: clamp(1.6rem,min(6.5vw,6svh),3.2rem);
+  height:calc(var(--gem) + 1.25 * var(--name-size) + 3.1rem);
+  align-content:start;
+}
+#roller .roll-name {min-height:1.25em}
+#roller .roll-name-wrap {width:100%;padding-inline:0}
+#roller.sealed .roll-name-wrap {width:fit-content;padding-inline:1em}
+#roller.pop .roll-name, #roller.pop .roll-meta {animation:none}
+#app:has(#autoBtn[aria-pressed=true]) #rollBtn {filter:none;opacity:1}
+body:not([data-tab=roll]) #roller {display:none}

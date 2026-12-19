@@ -15,7 +15,7 @@ import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, ME
 import { crest, scatter, initArt, icon } from './astral.js?v=1.8.0';
 import { sealCanvas } from './seal.js?v=1.7.0';
 initArt();
-const VERSION = '1.8.0';
+const VERSION = '1.8.1';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -365,16 +365,21 @@ function applyHide() {
 }
 $('#hideBtn').addEventListener('click', () => { SV.settings.hideRoll = !SV.settings.hideRoll; save(); applyHide(); });
 function renderRoll() {
-  renderRecent(); updateAutoBtn(); applyHide(); refreshMe();
+  updateAutoBtn(); applyHide(); refreshMe();
+}
+function recentRow(r) {
+  const t = TITLE[r.id]; if (!t) return '';
+  return `<li><span class="t${t.tier}">${esc(t.name)}</span><small>${r.nw ? '<b style="color:var(--gold)">NEW</b>・' : ''}${odds(t.n)}${r.c ? `・+${fmt(r.c)}🪙` : ''}</small></li>`;
 }
 function renderRecent() {
-  $('#recent').innerHTML = SV.recent.map((r) => {
-    const t = TITLE[r.id]; if (!t) return '';
-    return `<li><span class="t${t.tier}">${esc(t.name)}</span><small>${r.nw ? '<b style="color:var(--gold)">NEW</b>・' : ''}${odds(t.n)}${r.c ? `・+${fmt(r.c)}🪙` : ''}</small></li>`;
-  }).join('') || '<li><small>まだ何も引いていません</small></li>';
+  $('#recent').innerHTML = SV.recent.map(recentRow).join('') || '<li><small>まだ何も引いていません</small></li>';
 }
-function pick(luck) {
-  const P = pool();
+function prependRecent() {
+  const list = $('#recent');
+  list.insertAdjacentHTML('afterbegin', recentRow(SV.recent[0]));
+  if (list.children.length > SV.recent.length) list.lastElementChild.remove();
+}
+function pick(luck, P = pool()) {
   // 全界級以上は共有の乱数軸で各称号に luck/N の区間を確保する。
   let draw = Math.random();
   for (const t of P) {
@@ -390,19 +395,28 @@ function spin(dur, luck) {
   const roller = $('#roller'), name = $('#rollName');
   roller.style.setProperty('--duration', dur + 'ms');
   clearTimeout(fadeT); roller.classList.remove('revealed', 'pop', 'faded', 'sealed'); roller.classList.add('spinning');
+  name.textContent = '';
   $('#rollMeta').textContent = 'ロール中…';
   return new Promise((resolve) => {
     if (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      name.textContent = ''; roller.style.removeProperty('--rc');
+      roller.style.removeProperty('--rc');
       setTimeout(resolve, dur); return;
     }
     const t0 = performance.now();
+    let candidates, lastArea;
     const step = () => {
       const k = (performance.now() - t0) / dur;
-      if (k >= 1) { resolve(); return; }
-      const t = pick(luck);
-      name.textContent = t.name; name.className = 'roll-name t' + t.tier;
-      roller.style.setProperty('--rc', colorOf(t.tier));
+      if (k >= 1 || !SV) { resolve(); return; }
+      // 同じエリアの候補は回転中だけ共有する。結果の抽選は doRoll で独立して行う。
+      if (currentTab === 'roll') {
+        if (!candidates || lastArea !== SV.area) {
+          candidates = pool();
+          lastArea = SV.area;
+        }
+        const t = pick(luck, candidates);
+        name.textContent = t.name; name.className = 'roll-name t' + t.tier;
+        roller.style.setProperty('--rc', colorOf(t.tier));
+      }
       if (k < 0.85) sfx.tick();
       setTimeout(step, 40 + 230 * k * k);
     };
@@ -430,27 +444,31 @@ async function doRoll() {
   if (!isNew && st1 > st0 && SV.equip[0] === res.id) setTimeout(refreshMe, 0);
   if (!isNew && st1 > st0) toast(`<b class="t${res.tier}">「${esc(res.name)}」</b>の熟練度が ${stars(st1)} に上がった！`, colorOf(res.tier));
   if (!SV.best || res.n > (TITLE[SV.best]?.n || 0)) SV.best = res.id;
+  const previousMain = SV.equip[0];
   let equippedNow = false;
   if (!SV.equip[0] || (SV.settings.autoEquip && res.n > (TITLE[SV.equip[0]]?.n || 0))) { SV.equip[0] = res.id; equippedNow = true; }
   SV.recent.unshift({ id: res.id, c: coins, nw: isNew });
   SV.recent.length = Math.min(SV.recent.length, 12);
   // 表示
   const roller = $('#roller'), name = $('#rollName');
-  roller.classList.remove('spinning'); void roller.offsetWidth; roller.classList.add('revealed', 'pop');
+  roller.classList.remove('spinning'); roller.classList.add('revealed', 'pop');
   roller.style.setProperty('--rc', colorOf(res.tier));
   roller.classList.toggle('sealed', !!res.sealed);
   clearTimeout(fadeT); fadeT = setTimeout(() => roller.classList.add('faded'), 2600);
-  if (!document.body.classList.contains('hide-roll') && res.tier >= 2) scatter(roller, res.tier);
+  if (currentTab === 'roll' && !document.body.classList.contains('hide-roll') && res.tier >= 2) scatter(roller, res.tier);
   name.textContent = res.name; name.className = 'roll-name t' + res.tier;
   $('#rollMeta').innerHTML = `${isNew ? '<span class="new">NEW</span>' : ''}${odds(res.n)}・${RARITY[res.tier].name}${coins ? `　<span class="coin">+${fmt(coins)} 🪙</span>` : ''}${luck >= 2 * treeLuck() && has('lucky10') && rollNo % 10 === 0 ? '　🔟ラッキー' : ''}`;
   // 封印級：必ず固有の演出を出す。裏で出たとき（や別の演出中）は、戻ったときに出す
   if (res.sealed) { SV.sealPending.push({ id: res.id, nw: isNew }); toast(`<span class="seal-ink">封</span> <b class="t8">${esc(res.name)}</b>（${odds(res.n)}）`, '#ff3155'); }
   const cinematic = !res.sealed && !cutBusy && res.n >= SV.settings.cutMin && !document.hidden && !modal.open;
   if (!cinematic && !cutBusy) sfx.reveal(res.tier);
-  save(); updateHeader(); renderRecent();
+  save(); updateHeader();
   if (equippedNow) { renderRoll(); if (SV.recent.length > 1) toast(`<b class="t${res.tier}">「${esc(res.name)}」</b>を装備しました`, colorOf(res.tier)); }
   if (currentTab !== 'roll' && res.tier >= 2) toast(`🎲 <b class="t${res.tier}">${esc(res.name)}</b>（${odds(res.n)}）${isNew ? ' NEW!' : ''}`, colorOf(res.tier));
-  if (currentTab === 'titles') renderTitles();
+  if (currentTab === 'titles') {
+    prependRecent();
+    updateRolledTitle(res, isNew, equippedNow ? previousMain : null);
+  }
   if (currentTab === 'link' && isNew && res.game) renderLink();
   if (isNew && TITLES.some((t) => t.seal?.of.some((c) => c.title === res.id))) rescan(true);
   if (cinematic) await cutscene(res, isNew);
@@ -526,7 +544,12 @@ function cutscene(t, isNew, preview = false) {
 addEventListener('keydown',e=>{
   if (cutBusy && ['Escape','Enter',' '].includes(e.key)) { e.preventDefault(); cutSkip?.(); }
 });
-function updateRollBtn() { const b = $('#rollBtn'); b.disabled = rolling || cutBusy; b.querySelector('span').textContent = rolling ? '…' : 'ROLL'; }
+function updateRollBtn() {
+  const b = $('#rollBtn');
+  b.disabled = rolling || cutBusy;
+  const label = rolling && !autoOn ? '…' : 'ROLL';
+  if (b.firstElementChild.textContent !== label) b.firstElementChild.textContent = label;
+}
 function updateAutoBtn() {
   const b = $('#autoBtn');
   b.hidden = !has('auto');
@@ -547,10 +570,15 @@ document.addEventListener('keydown', (e) => {
 
 // ================= 称号一覧 =================
 let titleFilter = 'own';
-function renderTitles() {
-  const L = linkedSet();
+function updateTitleCount() {
   const ownN = TITLES.filter((t) => SV.inv[t.id]).length, total = TITLES.filter(canHave).length;
   $('#titleCount').textContent = `所持 ${ownN} / ${total}種`;
+}
+
+function renderTitles() {
+  renderRecent();
+  updateTitleCount();
+  const L = linkedSet();
   const F = [['own', '所持'], ['debut', '新登場'], ['all', 'すべて'], ['base', '基本'], ['area', 'エリア限定'], ['link', '連携']];
   $('#titleFilters').innerHTML = F.map(([k, l]) => `<button data-f="${k}" aria-pressed="${k === titleFilter}">${l}</button>`).join('');
   const list = TITLES.filter((t) => {
@@ -561,23 +589,60 @@ function renderTitles() {
     if (titleFilter === 'link') return !!t.game;
     return true;
   }).sort((a, b) => b.n - a.n);
-  $('#titleGrid').innerHTML = list.map((t) => {
-    const own = SV.inv[t.id] || 0;
-    const eq = SV.equip[0] === t.id ? 'メイン' : has('sub') && SV.equip[1] === t.id ? 'サブ' : '';
-    let src = '';
-    if (t.game) src = (!canHave(t) ? `🔒 ${t.only.join('・')}専用・` : L.has(t.id) ? '🔗 ' : gameLinked(t.game) ? '🎯 条件まだ・' : '⛓ 未連携・') + esc(GAME[t.game].name);
-    else if (t.area) src = '📍 ' + esc(AREA[t.area].name);
-    return `<button class="tcard ${own ? '' : 'locked'} ${t.sealed ? 'sealed' : ''} ${titleFilter==='debut'?'debut-card':''}" data-t="${t.id}" style="--tc:${t.accent || colorOf(t.tier)}">
-      ${t.sealed && own ? sealCanvas() : ''}
-      ${titleFilter==='debut'?medal(t):''}
-      ${titleFilter==='debut'&&t.stars?`<span class="card-star">★${t.stars}</span>`:''}
-      ${own && titleFilter!=='debut' ? '<span class="insignia">'+icon(t.skill.type)+'</span>' : ''}
-      <span class="nm ${own ? 't' + t.tier : ''}">${esc(t.name)}</span>
-      <span class="od">${odds(t.n)}・${RARITY[t.tier].name}</span>
-      ${src ? `<span class="src">${src}</span>` : ''}
-      ${own ? `<span class="ct">${starOf(own) ? `<i class="mstar">${'★'.repeat(starOf(own))}</i> ` : ''}×${fmt(own)}</span>` : ''}${eq ? `<span class="eq">${eq}</span>` : ''}
-    </button>`;
-  }).join('') || `<p class="sub">${titleFilter === 'own' ? 'まだ称号を持っていません。ロールしよう！' : '該当なし'}</p>`;
+  $('#titleGrid').innerHTML = list.map(t => titleCard(t, L)).join('') || `<p class="sub">${titleFilter === 'own' ? 'まだ称号を持っていません。ロールしよう！' : '該当なし'}</p>`;
+}
+
+function titleQuantity(n) {
+  const rank = starOf(n);
+  return (rank ? `<i class="mstar">${'★'.repeat(rank)}</i> ` : '') + '×' + fmt(n);
+}
+
+function titleCard(t, L) {
+  const own = SV.inv[t.id] || 0;
+  const eq = SV.equip[0] === t.id ? 'メイン' : has('sub') && SV.equip[1] === t.id ? 'サブ' : '';
+  let src = '';
+  if (t.game) src = (!canHave(t) ? `🔒 ${t.only.join('・')}専用・` : L.has(t.id) ? '🔗 ' : gameLinked(t.game) ? '🎯 条件まだ・' : '⛓ 未連携・') + esc(GAME[t.game].name);
+  else if (t.area) src = '📍 ' + esc(AREA[t.area].name);
+  return `<button class="tcard ${own ? '' : 'locked'} ${t.sealed ? 'sealed' : ''} ${titleFilter==='debut'?'debut-card':''}" data-t="${t.id}" style="--tc:${t.accent || colorOf(t.tier)}">
+    ${t.sealed && own ? sealCanvas() : ''}
+    ${titleFilter==='debut'?medal(t):''}
+    ${titleFilter==='debut'&&t.stars?`<span class="card-star">★${t.stars}</span>`:''}
+    ${own && titleFilter!=='debut' ? '<span class="insignia">'+icon(t.skill.type)+'</span>' : ''}
+    <span class="nm ${own ? 't' + t.tier : ''}">${esc(t.name)}</span>
+    <span class="od">${odds(t.n)}・${RARITY[t.tier].name}</span>
+    ${src ? `<span class="src">${src}</span>` : ''}
+    ${own ? `<span class="ct">${titleQuantity(own)}</span>` : ''}${eq ? `<span class="eq">${eq}</span>` : ''}
+  </button>`;
+}
+
+// ロール中は一覧の順序とフォーカスを保ち、開き直したときだけ確率順に並べる。
+function updateRolledTitle(t, isNew, previousMain) {
+  const grid = $('#titleGrid');
+  if (previousMain) grid.querySelector(`[data-t="${previousMain}"] .eq`)?.remove();
+  const card = grid.querySelector(`[data-t="${t.id}"]`);
+  if (isNew) updateTitleCount();
+  if (!card) {
+    if (titleFilter === 'own') {
+      grid.querySelector(':scope > .sub')?.remove();
+      grid.insertAdjacentHTML('beforeend', titleCard(t, linkedSet()));
+    }
+    return;
+  }
+  const quantity = card.querySelector('.ct');
+  if (!isNew && quantity) {
+    quantity.innerHTML = titleQuantity(SV.inv[t.id]);
+    if (SV.equip[0] === t.id && card.querySelector('.eq')?.textContent !== 'メイン') {
+      card.querySelector('.eq')?.remove();
+      card.insertAdjacentHTML('beforeend', '<span class="eq">メイン</span>');
+    }
+    return;
+  }
+  // 初取得時もボタン自体は残し、封印級の枠や装備マークを追加する。
+  const template = document.createElement('template');
+  template.innerHTML = titleCard(t, linkedSet());
+  const next = template.content.firstElementChild;
+  card.className = next.className;
+  card.replaceChildren(...next.childNodes);
 }
 $('#titleFilters').addEventListener('click', (e) => { const b = e.target.closest('button[data-f]'); if (b) { titleFilter = b.dataset.f; renderTitles(); } });
 $('#titleGrid').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) openTitle(b.dataset.t); });
@@ -681,7 +746,7 @@ const CID = Math.random().toString(36).slice(2, 10);
 const PVP_DMG = 0.1; // 対人戦は長めに遊べるよう与ダメージを下げる
 const worldRoot = $('#arena');
 let FMOD = null, FW = null, entering = null, AVATAR = null, lockToastT = 0;
-const loadField = () => (FMOD ||= Promise.all([import(`./action/view.js?v=${VERSION}`), import(`./action/sim.js?v=${VERSION}`)])
+const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.8.0'), import('./action/sim.js?v=1.8.0')])
   .then(([v, s]) => ({ ...v, ...s })).catch((e) => { FMOD = null; throw e; }));
 const mapOpen = (id) => { const m = MAPS[id]; return !!m && (m.kind === 'hub' || m.kind === 'arena' || areaOpen(m.area)); };
 const multiOn = () => SV.settings.multi !== false;
