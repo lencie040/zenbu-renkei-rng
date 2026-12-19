@@ -97,7 +97,7 @@ export class World {
     const def = V.f.def * Math.max(0.2, 1 - (V.fx.defDown.t > 0 ? V.fx.defDown.v : 0));
     let d = o.pierce ? atk * mult * 0.85 : atk * mult * (atk / (atk + def));
     const crit = !o.noCrit && this.rand() < A.f.crit;
-    if (crit) d *= 1.6;
+    if (crit) d *= A.f.critMul || 1.6;
     d *= this.mul(A, V);
     V.engaged = 8;
     d = this.applyDamage(V, d * (0.9 + this.rand() * 0.2), crit, A);

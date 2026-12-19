@@ -208,7 +208,7 @@ const RAW = [
   ['rp6', '多元宇宙の旅人', 600000, 'spd', 'pierce', '星渡り', { game: 'rpg', pas: ['spd', 15], cond: '60の世界線を訪れる' }],
   ['rp8', 'みんな推し', 900000, 'bal', 'heal', '着せ替え', { game: 'rpg', pas: ['regen', 3], cond: '50人のキャラで遊ぶ' }],
   ['rp4', '塔の覇者', 2000000, 'tank', 'counter', '試練の塔', { game: 'rpg', pas: ['def', 15], cond: '試練の塔30階を突破' }],
-  ['rp5', '全界の覇者', 20000000, 'atk', 'pierce', '覇者の剣', { game: 'rpg', pas: ['atk', 30], cond: 'Lv100に到達' }],
+  ['rp5', 'ZENKAIの覇者', 20000000, 'atk', 'pierce', '覇者の剣', { game: 'rpg', pas: ['atk', 30], cond: 'Lv100に到達' }],
   ['rp9', '王を狩る者', 6000000, 'atk', 'rage', '五十王の闘志', { game:'rpg', cond:'ボスを累計50体撃破', accent:'#ff9172', pas:['atk',18] }],
   // Super Feather
   ['sf1', '羽ばたき初心者', 1500, 'spd', 'multi', 'ぱたぱた', { game: 'feather', cond: '1曲遊んで記録を残す' }],
@@ -479,51 +479,88 @@ export const AREAS = [
 export const AREA = Object.fromEntries(AREAS.map((a) => [a.id, a]));
 
 // ---------- スキルツリー ----------
-// x, y はツリー上の位置（マス目）
+// x, y はツリー上の位置（マス目。1マスがノード1つ分）。fx は効果（main.js の treeSum で合計する）
 export const TREE = [
-  { id: 'root', name: '全部連携', desc: 'すべての始まり。', cost: 0, req: [], x: 3, y: 0, icon: '✦' },
+  { id: 'root', name: '全部連携', desc: 'すべての始まり。', cost: 0, req: [], x: 4, y: 0, icon: '✦' },
   // ロール
   { id: 'q1', name: 'クイックロール I', desc: 'ロール時間 2.4秒 → 1.7秒', cost: 30, req: ['root'], x: 0, y: 1, icon: '⏩', fx: { rollTime: 1.7 } },
   { id: 'auto', name: 'オートロール', desc: '自動でロールし続ける', cost: 80, req: ['q1'], x: 0, y: 2, icon: '🔁' },
   { id: 'q2', name: 'クイックロール II', desc: 'ロール時間 → 1.1秒', cost: 400, req: ['auto'], x: 0, y: 3, icon: '⏩', fx: { rollTime: 1.1 } },
-  { id: 'lucky10', name: 'ラッキーナンバー', desc: '10回ごとのロールはLuck×2', cost: 1500, req: ['q2'], x: -1, y: 4, icon: '🔟' },
   { id: 'q3', name: 'クイックロール III', desc: 'ロール時間 → 0.6秒', cost: 4000, req: ['q2'], x: 0, y: 4, icon: '⏩', fx: { rollTime: 0.6 } },
-  // ラック（最大300%）
-  { id: 'l1', name: 'ラック I', desc: 'Luck +20%', cost: 50, req: ['root'], x: 1.5, y: 1, icon: '🍀', fx: { luck: 0.2 } },
-  { id: 'l2', name: 'ラック II', desc: 'Luck +30%', cost: 300, req: ['l1'], x: 1.5, y: 2, icon: '🍀', fx: { luck: 0.3 } },
-  { id: 'l3', name: 'ラック III', desc: 'Luck +50%', cost: 1500, req: ['l2'], x: 1.5, y: 3, icon: '🍀', fx: { luck: 0.5 } },
-  { id: 'l4', name: 'ラック IV', desc: 'Luck +50%', cost: 7500, req: ['l3'], x: 1.5, y: 4, icon: '🍀', fx: { luck: 0.5 } },
-  { id: 'l5', name: 'ラック V', desc: 'Luck +50%（合計300%）', cost: 30000, req: ['l4'], x: 1.5, y: 5, icon: '🍀', fx: { luck: 0.5 } },
+  { id: 'q4', name: 'クイックロール IV', desc: 'ロール時間 → 0.35秒', cost: 25000, req: ['q3'], x: 0, y: 5, icon: '⏩', fx: { rollTime: 0.35 } },
+  { id: 'autoLuck', name: 'オートの極意', desc: 'オートロール中は Luck +25%', cost: 40000, req: ['q4'], x: 0, y: 6, icon: '♾️', fx: { autoLuck: 0.25 } },
+  { id: 'hide', name: 'ハイドロール', desc: 'ロールの表示を画面の一番上に小さく出せる（ロール画面のボタンでON/OFF）', cost: 150, req: ['q1'], x: -1, y: 2, icon: '🙈' },
+  { id: 'lucky10', name: 'ラッキーナンバー', desc: '10回ごとのロールは Luck ×2', cost: 1500, req: ['q2'], x: -1, y: 4, icon: '🔟' },
+  { id: 'lucky7', name: 'ラッキーセブン', desc: '7回ごとのロールは Luck ×1.5（10回ごとと重なると ×3）', cost: 8000, req: ['lucky10'], x: -1, y: 5, icon: '7️⃣' },
+  { id: 'miracle', name: '百回目の奇跡', desc: '100回ごとのロールは Luck ×10', cost: 60000, req: ['lucky7'], x: -1, y: 6, icon: '💯' },
+  // ラック
+  { id: 'l1', name: 'ラック I', desc: 'Luck +20%', cost: 50, req: ['root'], x: 1, y: 1, icon: '🍀', fx: { luck: 0.2 } },
+  { id: 'l2', name: 'ラック II', desc: 'Luck +30%', cost: 300, req: ['l1'], x: 1, y: 2, icon: '🍀', fx: { luck: 0.3 } },
+  { id: 'l3', name: 'ラック III', desc: 'Luck +50%', cost: 1500, req: ['l2'], x: 1, y: 3, icon: '🍀', fx: { luck: 0.5 } },
+  { id: 'l4', name: 'ラック IV', desc: 'Luck +50%', cost: 7500, req: ['l3'], x: 1, y: 4, icon: '🍀', fx: { luck: 0.5 } },
+  { id: 'l5', name: 'ラック V', desc: 'Luck +50%（合計300%）', cost: 30000, req: ['l4'], x: 1, y: 5, icon: '🍀', fx: { luck: 0.5 } },
+  { id: 'l6', name: 'ラック VI', desc: 'Luck +50%（合計350%）', cost: 150000, req: ['l5'], x: 1, y: 6, icon: '🍀', fx: { luck: 0.5 } },
+  { id: 'l7', name: 'ラック VII', desc: 'Luck +50%（合計400%）', cost: 600000, req: ['l6'], x: 1, y: 7, icon: '🍀', fx: { luck: 0.5 } },
+  { id: 'pity', name: '天井の気配', desc: 'ミシック未満が続くと、ロールごとに Luck +1%（最大 +100%）。ミシック以上を引くと 0 に戻る', cost: 20000, req: ['l3'], x: 2, y: 4, icon: '📈' },
   // コイン
   { id: 'c1', name: 'コイン I', desc: '被りコイン +25%', cost: 100, req: ['root'], x: 3, y: 1, icon: '🪙', fx: { coin: 0.25 } },
   { id: 'c2', name: 'コイン II', desc: '被りコイン +50%', cost: 900, req: ['c1'], x: 3, y: 2, icon: '🪙', fx: { coin: 0.5 } },
-  { id: 'newbonus', name: '初獲得ボーナス', desc: '新しい称号を引いた時もコインがもらえる', cost: 2500, req: ['c2'], x: 2.25, y: 3, icon: '🎁' },
+  { id: 'newbonus', name: '初獲得ボーナス', desc: '新しい称号を引いた時もコインがもらえる', cost: 2500, req: ['c2'], x: 2, y: 3, icon: '🎁' },
   { id: 'c3', name: 'コイン III', desc: '被りコイン +100%', cost: 6000, req: ['c2'], x: 3, y: 3, icon: '🪙', fx: { coin: 1 } },
+  { id: 'c4', name: 'コイン IV', desc: '被りコイン +150%', cost: 30000, req: ['c3'], x: 3, y: 4, icon: '🪙', fx: { coin: 1.5 } },
+  { id: 'rain', name: 'コインの雨', desc: 'ロールの 5% で、もらえるコインが 10倍', cost: 50000, req: ['c4'], x: 3, y: 5, icon: '🌧️' },
+  { id: 'bank', name: '貯金箱', desc: '開いている間、1分ごとに所持コインの 0.2%（最大 2万）が増える', cost: 120000, req: ['rain'], x: 3, y: 6, icon: '🐷' },
   // エリア
-  { id: 'a2', name: 'エリア：星陽ターミナル', desc: '新エリア解禁（駅の称号・敵）', cost: 600, req: ['root'], x: 4.5, y: 1, icon: '🚉', fx: { area: 'station' } },
-  { id: 'a3', name: 'エリア：全界の狭間', desc: '新エリア解禁（次元の称号・敵）', cost: 5000, req: ['a2'], x: 4.5, y: 2, icon: '🌀', fx: { area: 'rift' } },
-  { id: 'a4', name: 'エリア：太鼓の神殿', desc: '新エリア解禁（リズムの称号・敵）', cost: 20000, req: ['a3'], x: 4.5, y: 3, icon: '🥁', fx: { area: 'shrine' } },
-  { id: 'a5', name: 'エリア：虚空', desc: '新エリア解禁（虚無の称号）', cost: 80000, req: ['a4'], x: 4.5, y: 4, icon: '🌑', fx: { area: 'void' } },
-  { id: 'a6', name: 'エリア：星雲の回廊', desc: '新エリア解禁（星雲の称号・敵）', cost: 300000, req: ['a5'], x: 4.5, y: 5, icon: '🌌', fx: { area: 'nebula' } },
-  { id: 'a7', name: 'エリア：深淵の時計塔', desc: '新エリア解禁（時と深淵の称号・敵）', cost: 1200000, req: ['a6'], x: 4.5, y: 6, icon: '🕰️', fx: { area: 'abyss' } },
-  { id: 'a8', name: 'エリア：全界の頂', desc: '最終エリア解禁（最強の称号）', cost: 5000000, req: ['a7'], x: 4.5, y: 7, icon: '👑', fx: { area: 'apex' } },
-  { id: 'hide', name: 'ハイドロール', desc: 'ロールの表示を画面の一番上に小さく出せる（ロール画面のボタンでON/OFF）', cost: 150, req: ['q1'], x: -1, y: 2, icon: '🙈' },
-  // バトル・ポーション
-  { id: 'p1', name: 'ポーション I 解禁', desc: 'PvE・PvPで勝つと確率でポーションI', cost: 200, req: ['root'], x: 6, y: 1, icon: '🧪', fx: { potion: 1 } },
-  { id: 'p2', name: 'ポーション II 解禁', desc: 'ポーションIIも出るようになる', cost: 2500, req: ['p1'], x: 6, y: 2, icon: '🧪', fx: { potion: 2 } },
-  { id: 'p3', name: 'ポーション III 解禁', desc: 'ポーションIIIも出るようになる', cost: 15000, req: ['p2'], x: 6, y: 3, icon: '🧪', fx: { potion: 3 } },
-  { id: 'hp1', name: '体力強化', desc: '戦闘時の最大HP +15%', cost: 300, req: ['root'], x: 7.5, y: 1, icon: '❤️', fx: { hp: 0.15 } },
-  { id: 'atk1', name: '攻撃強化', desc: '戦闘時の攻撃力 +15%', cost: 800, req: ['hp1'], x: 7.5, y: 2, icon: '⚔️', fx: { atk: 0.15 } },
-  { id: 'def1', name: '防御強化', desc: '戦闘時の防御力 +15%', cost: 2000, req: ['atk1'], x: 8.25, y: 3, icon: '🛡️', fx: { def: 0.15 } },
-  { id: 'sub', name: 'サブ称号スロット', desc: '称号を2つ装備。サブはステータス50%とスキルを追加', cost: 3000, req: ['atk1'], x: 7.5, y: 3, icon: '➕' },
+  { id: 'a2', name: 'エリア：星陽ターミナル', desc: '新エリア解禁（駅の称号・敵）', cost: 600, req: ['root'], x: 4, y: 1, icon: '🚉', fx: { area: 'station' } },
+  { id: 'a3', name: 'エリア：全界の狭間', desc: '新エリア解禁（次元の称号・敵）', cost: 5000, req: ['a2'], x: 4, y: 2, icon: '🌀', fx: { area: 'rift' } },
+  { id: 'a4', name: 'エリア：太鼓の神殿', desc: '新エリア解禁（リズムの称号・敵）', cost: 20000, req: ['a3'], x: 4, y: 3, icon: '🥁', fx: { area: 'shrine' } },
+  { id: 'a5', name: 'エリア：虚空', desc: '新エリア解禁（虚無の称号）', cost: 80000, req: ['a4'], x: 4, y: 4, icon: '🌑', fx: { area: 'void' } },
+  { id: 'a6', name: 'エリア：星雲の回廊', desc: '新エリア解禁（星雲の称号・敵）', cost: 300000, req: ['a5'], x: 4, y: 5, icon: '🌌', fx: { area: 'nebula' } },
+  { id: 'a7', name: 'エリア：深淵の時計塔', desc: '新エリア解禁（時と深淵の称号・敵）', cost: 1200000, req: ['a6'], x: 4, y: 6, icon: '🕰️', fx: { area: 'abyss' } },
+  { id: 'a8', name: 'エリア：全界の頂', desc: '最終エリア解禁（最強の称号）', cost: 5000000, req: ['a7'], x: 4, y: 7, icon: '👑', fx: { area: 'apex' } },
+  // ポーション
+  { id: 'p1', name: 'ポーション I 解禁', desc: 'PvE・PvPで勝つと確率でポーションI', cost: 200, req: ['root'], x: 5, y: 1, icon: '🧪', fx: { potion: 1 } },
+  { id: 'p2', name: 'ポーション II 解禁', desc: 'ポーションIIも出るようになる', cost: 2500, req: ['p1'], x: 5, y: 2, icon: '🧪', fx: { potion: 2 } },
+  { id: 'p3', name: 'ポーション III 解禁', desc: 'ポーションIIIも出るようになる', cost: 15000, req: ['p2'], x: 5, y: 3, icon: '🧪', fx: { potion: 3 } },
+  { id: 'potLong', name: '長持ち', desc: 'ポーションの効果時間 +50%', cost: 25000, req: ['p3'], x: 5, y: 4, icon: '⏳', fx: { potDur: 0.5 } },
+  { id: 'brew', name: '調合', desc: '同じポーション3個を、1段上のポーション1個に調合できる（ポーション画面）', cost: 45000, req: ['potLong'], x: 5, y: 5, icon: '⚗️' },
+  { id: 'pbat', name: '戦闘ポーション', desc: '攻撃・防御・体力・会心・俊足・再生・回復のポーションも出るようになる', cost: 1500, req: ['p1'], x: 6, y: 2, icon: '💪' },
+  { id: 'potSeer', name: '目利き', desc: 'ポーションが出る確率 ×1.5、上の段が出やすくなる', cost: 12000, req: ['pbat'], x: 6, y: 3, icon: '🔍' },
+  { id: 'pmagic', name: '秘薬', desc: '回数で効く秘薬も出るようになる（幸運の一投・黄金の一投）', cost: 35000, req: ['potSeer'], x: 6, y: 4, icon: '🔮' },
+  // バトル
+  { id: 'hp1', name: '体力強化', desc: '戦闘時の最大HP +15%', cost: 300, req: ['root'], x: 7, y: 1, icon: '❤️', fx: { hp: 0.15 } },
+  { id: 'atk1', name: '攻撃強化', desc: '戦闘時の攻撃力 +15%', cost: 800, req: ['hp1'], x: 7, y: 2, icon: '⚔️', fx: { atk: 0.15 } },
+  { id: 'sub', name: 'サブ称号スロット', desc: '称号を2つ装備。サブはステータス50%とスキルを追加', cost: 3000, req: ['atk1'], x: 7, y: 3, icon: '➕' },
+  { id: 'hunter', name: '狩人の報酬', desc: '敵を倒したときのコイン +50%', cost: 5000, req: ['sub'], x: 7, y: 4, icon: '🏹', fx: { killCoin: 0.5 } },
+  { id: 'bossHunt', name: 'ボスハンター', desc: 'ボスを倒したときのコイン ×2、ポーションも出やすい', cost: 40000, req: ['hunter'], x: 7, y: 5, icon: '👹' },
+  { id: 'def1', name: '防御強化', desc: '戦闘時の防御力 +15%', cost: 2000, req: ['atk1'], x: 8, y: 3, icon: '🛡️', fx: { def: 0.15 } },
+  { id: 'hp2', name: '体力強化 II', desc: '戦闘時の最大HP さらに +20%', cost: 6000, req: ['def1'], x: 8, y: 4, icon: '❤️', fx: { hp: 0.2 } },
+  { id: 'atk2', name: '攻撃強化 II', desc: '戦闘時の攻撃力 さらに +20%', cost: 15000, req: ['hp2'], x: 8, y: 5, icon: '⚔️', fx: { atk: 0.2 } },
+  { id: 'def2', name: '防御強化 II', desc: '戦闘時の防御力 さらに +20%', cost: 30000, req: ['atk2'], x: 8, y: 6, icon: '🛡️', fx: { def: 0.2 } },
+  { id: 'swift', name: '身軽', desc: '素早さ +15%（移動と攻撃が速くなる）', cost: 2500, req: ['hp1'], x: 9, y: 1, icon: '💨', fx: { spd: 0.15 } },
+  { id: 'crit1', name: '急所狙い', desc: '会心率 +5%', cost: 4000, req: ['swift'], x: 9, y: 2, icon: '🎯', fx: { crit: 0.05 } },
+  { id: 'crit2', name: '会心の極み', desc: '会心ダメージ ×1.6 → ×2.0', cost: 12000, req: ['crit1'], x: 9, y: 3, icon: '💥', fx: { critMul: 0.4 } },
+  { id: 'regen1', name: '自然治癒', desc: '毎秒 最大HPの 0.5% 回復', cost: 10000, req: ['crit2'], x: 9, y: 4, icon: '🌿', fx: { regen: 0.02 } },
+  { id: 'revive', name: '不屈', desc: '倒れても HP30% で立ち上がる（90秒に1回。闘技場とゴースト戦をのぞく）', cost: 40000, req: ['regen1'], x: 9, y: 5, icon: '🔥' },
 ];
 export const NODE = Object.fromEntries(TREE.map((n) => [n.id, n]));
 
 // ---------- ポーション ----------
+// need: 出るようになるツリーのノード / stat: 戦闘中に足す能力 / charge: 回数で効く（min の代わりに n 回） / instant: 使った瞬間に効く
+const potPct = (v) => `+${Math.round(v * 100)}%`;
 export const POTIONS = {
-  luck: { name: 'ラックポーション', icon: '🍀', color: '#5fe08f', tiers: [{ v: 0.5, min: 3 }, { v: 1, min: 4 }, { v: 2, min: 5 }], fmt: (v) => `Luck +${Math.round(v * 100)}%` },
+  luck: { name: 'ラックポーション', icon: '🍀', color: '#5fe08f', tiers: [{ v: 0.5, min: 3 }, { v: 1, min: 4 }, { v: 2, min: 5 }], fmt: (v) => `Luck ${potPct(v)}` },
   coin: { name: 'コインポーション', icon: '🪙', color: '#ffcb3d', tiers: [{ v: 1.5, min: 5 }, { v: 2, min: 5 }, { v: 3, min: 5 }], fmt: (v) => `コイン ×${v}` },
   speed: { name: 'スピードポーション', icon: '⚡', color: '#52b0ff', tiers: [{ v: 1.25, min: 5 }, { v: 1.5, min: 5 }, { v: 2, min: 5 }], fmt: (v) => `ロール速度 ×${v}` },
+  power: { name: '攻撃ポーション', icon: '💪', color: '#ff6b5b', need: 'pbat', stat: 'atk', tiers: [{ v: 0.2, min: 3 }, { v: 0.35, min: 4 }, { v: 0.6, min: 5 }], fmt: (v) => `攻撃力 ${potPct(v)}` },
+  guard: { name: '防御ポーション', icon: '🛡️', color: '#7fb2ff', need: 'pbat', stat: 'def', tiers: [{ v: 0.2, min: 3 }, { v: 0.35, min: 4 }, { v: 0.6, min: 5 }], fmt: (v) => `防御力 ${potPct(v)}` },
+  vital: { name: '体力ポーション', icon: '❤️', color: '#ff7fa8', need: 'pbat', stat: 'hp', tiers: [{ v: 0.2, min: 3 }, { v: 0.35, min: 4 }, { v: 0.6, min: 5 }], fmt: (v) => `最大HP ${potPct(v)}` },
+  fury: { name: '会心ポーション', icon: '🎯', color: '#ffa63d', need: 'pbat', stat: 'crit', tiers: [{ v: 0.08, min: 3 }, { v: 0.14, min: 4 }, { v: 0.25, min: 5 }], fmt: (v) => `会心率 ${potPct(v)}` },
+  haste: { name: '俊足ポーション', icon: '💨', color: '#9ef0ff', need: 'pbat', stat: 'spd', tiers: [{ v: 0.2, min: 3 }, { v: 0.35, min: 4 }, { v: 0.6, min: 5 }], fmt: (v) => `素早さ ${potPct(v)}` },
+  regen: { name: '再生ポーション', icon: '🌿', color: '#7be38f', need: 'pbat', stat: 'regen', tiers: [{ v: 0.04, min: 3 }, { v: 0.08, min: 4 }, { v: 0.12, min: 5 }], fmt: (v) => `毎秒 最大HPの ${Math.round(v * 25)}% 回復` },
+  heal: { name: '回復ポーション', icon: '🩹', color: '#ff9ecb', need: 'pbat', instant: true, tiers: [{ v: 0.3 }, { v: 0.6 }, { v: 1 }], fmt: (v) => `その場で HP ${Math.round(v * 100)}% 回復` },
+  once: { name: '幸運の一投', icon: '🎲', color: '#e3a6ff', need: 'pmagic', charge: true, tiers: [{ v: 5, n: 1 }, { v: 10, n: 1 }, { v: 25, n: 1 }], fmt: (v) => `次の1回のロール Luck ×${v}` },
+  gold: { name: '黄金の一投', icon: '💰', color: '#ffd76a', need: 'pmagic', charge: true, tiers: [{ v: 5, n: 5 }, { v: 10, n: 5 }, { v: 20, n: 5 }], fmt: (v) => `次の5回のロール コイン ×${v}` },
 };
 export const ROMAN = ['I', 'II', 'III'];
 

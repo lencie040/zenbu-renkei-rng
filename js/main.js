@@ -2,20 +2,20 @@
 import {
   USERS, RARITY, TITLES, TITLE, GAMES, GAME, AREAS, AREA, TREE, NODE, POTIONS, ROMAN,
   SKILL_TYPES, PASSIVES, SHAPES, titleStats, dupCoins, BASE_ROLL_TIME, skillParams,
-} from './data.js?v=1.7.0';
+} from './data.js?v=1.9.0';
 import { refreshLevels } from './achievements.js';
 import { journal } from './journal.js';
 import { medal } from './festival.js';
-import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.7.0';
-import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.7.0';
-import { FieldNet } from './field/net.js?v=1.7.0';
-import { MAPS, HUB, ARENA, portalPos, arrivePos } from './field/maps.js?v=1.7.0';
-import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS } from './yarikomi.js?v=1.7.0';
+import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.9.0';
+import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.9.0';
+import { FieldNet } from './field/net.js?v=1.9.0';
+import { MAPS, HUB, ARENA, portalPos, arrivePos } from './field/maps.js?v=1.9.0';
+import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS } from './yarikomi.js?v=1.9.0';
 
-import { crest, scatter, initArt, icon } from './astral.js?v=1.8.0';
-import { sealCanvas } from './seal.js?v=1.7.0';
+import { crest, scatter, initArt, icon } from './astral.js?v=1.9.0';
+import { sealCanvas } from './seal.js?v=1.9.0';
 initArt();
-const VERSION = '1.8.1';
+const VERSION = '1.9.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -35,7 +35,7 @@ function freshSave() {
   return {
     v: 1, coins: 0, rolls: 0, inv: {}, first: {}, equip: [null, null], tree: { root: true },
     potions: {}, buffs: [], area: 'grass', pve: {}, pvp: { w: 0, l: 0 }, ghost: {}, linked: {}, codes: {},
-    recent: [], best: null, map: 'hub', kills: {}, sealPending: [], medals: 0, ach: {}, daily: null, dailyDays: 0, earned: 0, settings: { sound: true, cutMin: 1000, auto: false, autoEquip: true, autoBattle: false, multi: true, hideRoll: false }, created: Date.now(),
+    recent: [], best: null, pity: 0, bankAt: 0, map: 'hub', kills: {}, sealPending: [], medals: 0, ach: {}, daily: null, dailyDays: 0, earned: 0, settings: { sound: true, cutMin: 1000, auto: false, autoEquip: true, autoBattle: false, multi: true, hideRoll: false }, created: Date.now(),
   };
 }
 function loadSave(u) {
@@ -76,16 +76,37 @@ function resumeTab() {
 // ================= 計算 =================
 const has = (id) => !!(SV && SV.tree[id]);
 const treeSum = (k) => TREE.filter((n) => SV.tree[n.id] && n.fx && n.fx[k]).reduce((s, n) => s + n.fx[k], 0);
-const treeLuck = () => Math.min(3, 1 + treeSum('luck'));
+const treeLuck = () => Math.min(4, 1 + treeSum('luck'));
 function buffVal(kind) {
   const now = Date.now(); let v = 0;
   for (const b of SV.buffs) if (b.kind === kind && b.until > now) v = Math.max(v, POTIONS[kind].tiers[b.tier - 1].v);
   return v;
 }
-function luckFor(rollNo) { let l = treeLuck() + medalLuck(SV) + buffVal('luck'); if (has('lucky10') && rollNo % 10 === 0) l *= 2; return l; }
+// 天井の気配：ミシック未満が続いた回数ぶん Luck が上がる
+const pityLuck = () => (has('pity') ? Math.min(1, (SV.pity || 0) * 0.01) : 0);
+const autoLuck = () => (autoOn ? treeSum('autoLuck') : 0);
+function luckBase() { return treeLuck() + medalLuck(SV) + buffVal('luck') + autoLuck() + pityLuck(); }
+// その回だけ Luck を掛け算するもの（[表示, 倍率]）
+function luckMults(rollNo) {
+  const m = [];
+  if (has('lucky10') && rollNo % 10 === 0) m.push(['🔟ラッキー', 2]);
+  if (has('lucky7') && rollNo % 7 === 0) m.push(['7️⃣セブン', 1.5]);
+  if (has('miracle') && rollNo % 100 === 0) m.push(['💯奇跡', 10]);
+  const once = buffVal('once'); if (once) m.push([`🎲×${once}`, once]);
+  return m;
+}
+function luckFor(rollNo) { let l = luckBase(); for (const [, x] of luckMults(rollNo)) l *= x; return l; }
+// 回数で効く秘薬を1回ぶん使う（一番強いものから）
+function useCharge(kind) {
+  const now = Date.now();
+  const b = SV.buffs.filter((x) => x.kind === kind && x.until > now && x.left > 0).sort((x, y) => y.tier - x.tier)[0];
+  if (b && --b.left <= 0) b.until = 0;
+}
+// 戦闘ポーションの合計（stat ごと）
+const potStat = (stat) => Object.keys(POTIONS).filter((k) => POTIONS[k].stat === stat).reduce((s, k) => s + buffVal(k), 0);
 function rollTime() {
   let t = BASE_ROLL_TIME;
-  for (const id of ['q3', 'q2', 'q1']) if (has(id)) { t = NODE[id].fx.rollTime; break; }
+  for (const id of ['q4', 'q3', 'q2', 'q1']) if (has(id)) { t = NODE[id].fx.rollTime; break; }
   return t / (buffVal('speed') || 1);
 }
 function equipped() { return [SV.equip[0], has('sub') && !TITLE[SV.equip[1]]?.sealed ? SV.equip[1] : null].map((id) => TITLE[id]).filter(Boolean); }
@@ -106,7 +127,10 @@ function potionTierMax() { return has('p3') ? 3 : has('p2') ? 2 : has('p1') ? 1 
 function myFighter() {
   const ids = [SV.equip[0] || 'b01', has('sub') && !TITLE[SV.equip[1]]?.sealed ? SV.equip[1] : null].filter(Boolean);
   const m = starOf(SV.inv[ids[0]]) * STAR_BONUS; // メイン称号の熟練度★
-  return playerFighter(dispName(USER), ids, { hp: treeSum('hp') + m, atk: treeSum('atk') + m, def: treeSum('def') + m });
+  return playerFighter(dispName(USER), ids, {
+    hp: treeSum('hp') + m + potStat('hp'), atk: treeSum('atk') + m + potStat('atk'), def: treeSum('def') + m + potStat('def'),
+    spd: treeSum('spd') + potStat('spd'), crit: treeSum('crit') + potStat('crit'), critMul: treeSum('critMul'), regen: treeSum('regen') + potStat('regen'),
+  });
 }
 
 // ================= サウンド =================
@@ -321,7 +345,8 @@ function updateHeader() {
   const luck = luckFor(SV.rolls + 1);
   $('#hLuck').textContent = Math.round(luck * 100) + '%';
   $('.chip.luck').classList.toggle('boosted', luck > treeLuck() + medalLuck(SV) + 1e-9);
-  $('.chip.luck').title = `Luck（ツリー ${Math.round(treeLuck() * 100)}%${SV.medals ? ` ＋勲章 ${Math.round(medalLuck(SV) * 100)}%` : ''}${buffVal('luck') ? ` ＋ポーション ${Math.round(buffVal('luck') * 100)}%` : ''}${has('lucky10') ? '・10回ごとに×2' : ''}）`;
+  const P100 = (v) => Math.round(v * 100) + '%';
+  $('.chip.luck').title = `Luck（ツリー ${P100(treeLuck())}${SV.medals ? ` ＋勲章 ${P100(medalLuck(SV))}` : ''}${buffVal('luck') ? ` ＋ポーション ${P100(buffVal('luck'))}` : ''}${autoLuck() ? ` ＋オート ${P100(autoLuck())}` : ''}${pityLuck() ? ` ＋天井 ${P100(pityLuck())}` : ''}${luckMults(SV.rolls + 1).map(([t, x]) => `・次は${t} ×${x}`).join('')}）`;
   $('#hRolls').textContent = fmt(SV.rolls);
   renderBuffs(); updateYBadge();
 }
@@ -330,15 +355,26 @@ function renderBuffs() {
   SV.buffs = SV.buffs.filter((b) => b.until > now);
   $('#hBuffs').innerHTML = SV.buffs.map((b) => {
     const P = POTIONS[b.kind], s = Math.ceil((b.until - now) / 1000);
-    return `<span class="buff" style="border-color:${P.color};color:${P.color}">${P.icon} ${P.name.replace('ポーション', '')}${ROMAN[b.tier - 1]} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span>`;
+    return `<span class="buff" style="border-color:${P.color};color:${P.color}">${P.icon} ${P.name.replace('ポーション', '')}${ROMAN[b.tier - 1]} ${buffLeft(b, s)}</span>`;
   }).join('');
 }
+const buffLeft = (b, s) => (b.left ? `残り${b.left}回` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
 function tickBuffs() {
   if (!SV) return;
   const before = SV.buffs.length;
   renderBuffs();
-  if (SV.buffs.length !== before) { updateHeader(); toast('ポーションの効果が切れました'); if (currentTab === 'potion') renderPotions(); }
+  if (SV.buffs.length !== before) { updateHeader(); refreshMe(); toast('ポーションの効果が切れました'); if (currentTab === 'potion') renderPotions(); }
   else if (currentTab === 'potion') renderActiveBuffs();
+  // 貯金箱：1分ごとに所持コインの 0.2%（最大 2万）
+  if (has('bank')) {
+    const now = Date.now();
+    if (!SV.bankAt || now - SV.bankAt > 10 * 60000) SV.bankAt = now; // 閉じていた間のぶんはなし
+    else if (now - SV.bankAt >= 60000) {
+      SV.bankAt = now;
+      const g = Math.min(20000, Math.floor(SV.coins * 0.002));
+      if (g > 0) { SV.coins += g; earn(g); updateHeader(); }
+    }
+  }
 }
 
 // ================= タブ =================
@@ -429,6 +465,7 @@ async function doRoll() {
   if (rolling || cutBusy || !SV) return;
   rolling = true; updateRollBtn();
   const rollNo = SV.rolls + 1, luck = luckFor(rollNo);
+  const tags = luckMults(rollNo).map(([t]) => t);
   const res = pick(luck);
   await spin(rollTime() * 1000, luck);
   if (!SV) { rolling = false; return; }
@@ -438,6 +475,10 @@ async function doRoll() {
   let coins = 0;
   if (!isNew) coins = Math.max(1, Math.round(dupCoins(res.n) * coinMult()));
   else { SV.first[res.id] = Date.now(); if (has('newbonus')) coins = Math.round(dupCoins(res.n) * 3 * coinMult()); }
+  if (coins && has('rain') && Math.random() < 0.05) { coins *= 10; tags.push('🌧️コインの雨'); }
+  const gold = buffVal('gold'); if (gold && coins) { coins *= gold; tags.push(`💰×${gold}`); }
+  useCharge('once'); useCharge('gold');
+  if (has('pity')) SV.pity = res.tier >= 5 ? 0 : (SV.pity || 0) + 1;
   SV.coins += coins; earn(coins);
   track('roll'); if (res.tier >= 2) track('rare'); if (res.tier >= 3) track('epic'); if (isNew) track('new');
   const st0 = starOf(SV.inv[res.id] - 1), st1 = starOf(SV.inv[res.id]);
@@ -457,7 +498,7 @@ async function doRoll() {
   clearTimeout(fadeT); fadeT = setTimeout(() => roller.classList.add('faded'), 2600);
   if (currentTab === 'roll' && !document.body.classList.contains('hide-roll') && res.tier >= 2) scatter(roller, res.tier);
   name.textContent = res.name; name.className = 'roll-name t' + res.tier;
-  $('#rollMeta').innerHTML = `${isNew ? '<span class="new">NEW</span>' : ''}${odds(res.n)}・${RARITY[res.tier].name}${coins ? `　<span class="coin">+${fmt(coins)} 🪙</span>` : ''}${luck >= 2 * treeLuck() && has('lucky10') && rollNo % 10 === 0 ? '　🔟ラッキー' : ''}`;
+  $('#rollMeta').innerHTML = `${isNew ? '<span class="new">NEW</span>' : ''}${odds(res.n)}・${RARITY[res.tier].name}${coins ? `　<span class="coin">+${fmt(coins)} 🪙</span>` : ''}${tags.length ? '　' + tags.join(' ') : ''}`;
   // 封印級：必ず固有の演出を出す。裏で出たとき（や別の演出中）は、戻ったときに出す
   if (res.sealed) { SV.sealPending.push({ id: res.id, nw: isNew }); toast(`<span class="seal-ink">封</span> <b class="t8">${esc(res.name)}</b>（${odds(res.n)}）`, '#ff3155'); }
   const cinematic = !res.sealed && !cutBusy && res.n >= SV.settings.cutMin && !document.hidden && !modal.open;
@@ -746,7 +787,7 @@ const CID = Math.random().toString(36).slice(2, 10);
 const PVP_DMG = 0.1; // 対人戦は長めに遊べるよう与ダメージを下げる
 const worldRoot = $('#arena');
 let FMOD = null, FW = null, entering = null, AVATAR = null, lockToastT = 0;
-const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.8.0'), import('./action/sim.js?v=1.8.0')])
+const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.9.0'), import('./action/sim.js?v=1.9.0')])
   .then(([v, s]) => ({ ...v, ...s })).catch((e) => { FMOD = null; throw e; }));
 const mapOpen = (id) => { const m = MAPS[id]; return !!m && (m.kind === 'hub' || m.kind === 'arena' || areaOpen(m.area)); };
 const multiOn = () => SV.settings.multi !== false;
@@ -910,6 +951,16 @@ function onFieldEvent(e) {
   if (!u) return;
   if (u.kind !== 'hero' || u.local) setTimeout(() => { if (FW && FW.world === w && !u.alive) w.remove(u.id); }, 1500);
   if (u.isMe) {
+    // 不屈：90秒に1回、その場で HP30% で立ち上がる
+    if (has('revive') && FW.map.kind !== 'arena' && !FW.ghost && Date.now() - (FW.reviveAt || 0) > 90000) {
+      FW.reviveAt = Date.now(); FW.deadT = 4;
+      setTimeout(() => {
+        if (!FW || FW.world !== w || w.me.alive) return;
+        w.revive(w.me, w.me.x, w.me.z); w.me.hp = Math.max(1, Math.round(w.me.maxHp * 0.3));
+        FW.view.banner('🔥 不屈！ HP30%で立ち上がった', 'revive'); sfx.potion();
+      }, 700);
+      return;
+    }
     FW.deadT = 4;
     FW.view.banner('やられた…　4秒後に復活', 'dead');
     sfx.lose();
@@ -939,8 +990,10 @@ function foeReward(u) {
     if (u.owner === CID) FW.bossT = 45;
   } else SV.pve[A.id] = Math.max(SV.pve[A.id] || 0, Math.min(9, Math.floor(SV.kills[A.id] / 12)));
   track('pve');
+  coins = Math.round(coins * (1 + treeSum('killCoin')) * (u.boss && has('bossHunt') ? 2 : 1));
   SV.coins += coins; earn(coins);
-  const pot = dropPotion(u.boss ? 0.55 : 0.04, idx);
+  const bh = u.boss && has('bossHunt');
+  const pot = dropPotion(u.boss ? (bh ? 0.85 : 0.55) : 0.04, idx + (bh ? 2 : 0));
   FW.view.float?.(u, `+${fmt(coins)}🪙`, 'coin');
   if (u.boss) { toast(`👑 <b>${esc(u.name)}</b> を倒した！ 🪙+${fmt(coins)}${pot ? '　' + potionLabel(pot) : ''}${note ? '<br>' + note : ''}`, A.accent); sfx.win(); }
   else if (pot) toast(`${potionLabel(pot)} を手に入れた！`, POTIONS[pot.kind].color);
@@ -1022,22 +1075,26 @@ function cleanFighter(f) {
     name: String(f.name || '相手').slice(0, 20), title: String(f.title || '').slice(0, 30), titleId: TITLE[f.titleId] ? f.titleId : 'b01',
     sub: f.sub ? String(f.sub).slice(0, 30) : null, tier,
     maxHp: Math.round(num(f.maxHp, 1, 1e8)), atk: Math.round(num(f.atk, 1, 1e7)), def: Math.round(num(f.def, 1, 1e7)), spd: Math.round(num(f.spd, 1, 1e4)),
-    crit: num(f.crit, 0, 0.6), regen: num(f.regen, 0, 0.2), skills,
+    crit: num(f.crit, 0, 0.6), critMul: num(f.critMul, 1.6, 2), regen: num(f.regen, 0, 0.2), skills,
   };
 }
 
 function dropPotion(chance, bonusTier = 0) {
   const max = potionTierMax();
-  if (!max || Math.random() > chance) return null;
+  const seer = has('potSeer');
+  if (!max || Math.random() > chance * (seer ? 1.5 : 1)) return null;
+  if (seer) bonusTier += 1;
   const r = Math.random();
   let tier = 1;
   if (max >= 3 && r < 0.08 + 0.03 * bonusTier) tier = 3;
   else if (max >= 2 && r < 0.32 + 0.04 * bonusTier) tier = 2;
-  const kinds = Object.keys(POTIONS), kind = kinds[Math.floor(Math.random() * kinds.length)];
+  const kinds = potionKinds(), kind = kinds[Math.floor(Math.random() * kinds.length)];
   const key = kind + tier;
   SV.potions[key] = (SV.potions[key] || 0) + 1;
   return { kind, tier };
 }
+const potionKinds = () => Object.keys(POTIONS).filter((k) => !POTIONS[k].need || has(POTIONS[k].need));
+const potDurMul = () => 1 + treeSum('potDur');
 const potionLabel = (p) => `${POTIONS[p.kind].icon} ${POTIONS[p.kind].name} ${ROMAN[p.tier - 1]}`;
 
 // --- 冒険パネル ---
@@ -1132,14 +1189,18 @@ function ghostReward(u) {
 function renderPotions() {
   const max = potionTierMax();
   $('#potionSub').textContent = max ? `敵を倒すと確率でポーション I〜${ROMAN[max - 1]} が手に入ります` : 'スキルツリーの「ポーション I 解禁」で、敵を倒した時にポーションが手に入るようになります';
-  const cards = Object.entries(POTIONS).flatMap(([kind, P]) => P.tiers.map((t, i) => {
+  const avail = new Set(potionKinds());
+  const cards = Object.entries(POTIONS).filter(([kind]) => avail.has(kind) || [1, 2, 3].some((i) => SV.potions[kind + i] > 0)).flatMap(([kind, P]) => P.tiers.map((t, i) => {
     const key = kind + (i + 1), n = SV.potions[key] || 0;
+    const how = P.instant ? 'すぐ効く' : P.charge ? `${t.n}回` : `${Math.round(t.min * potDurMul() * 10) / 10}分`;
+    const brew = has('brew') && i < 2 ? `<button class="btn small" data-brew="${key}" ${n >= 3 ? '' : 'disabled'} title="3個で ${P.name} ${ROMAN[i + 1]} を1個">調合</button>` : '';
     return `<div class="pot" style="${n ? '' : 'opacity:.45'}"><div class="pic" style="border-color:${P.color};color:${P.color}">${P.icon}</div>
-      <div class="pinfo"><b>${P.name} ${ROMAN[i]}</b><small>${P.fmt(t.v)}・${t.min}分　所持 ${n}</small></div>
-      <button class="btn small" data-use="${key}" ${n ? '' : 'disabled'}>使う</button></div>`;
+      <div class="pinfo"><b>${P.name} ${ROMAN[i]}</b><small>${P.fmt(t.v)}・${how}　所持 ${n}</small></div>
+      <div class="pbtns"><button class="btn small" data-use="${key}" ${n ? '' : 'disabled'}>使う</button>${brew}</div></div>`;
   })).join('');
+  const more = Object.keys(POTIONS).filter((k) => !avail.has(k)).map((k) => NODE[POTIONS[k].need].name);
   $('#potionBody').innerHTML = `<div class="panel"><h3>効果中</h3><div id="activeBuffs"></div></div><div class="pot-grid">${cards}</div>
-    <p class="note" style="margin-top:12px">同じ種類のポーションは一番強い効果だけが効きます。同じものを重ねて使うと効果時間が延びます。</p>`;
+    <p class="note" style="margin-top:12px">同じ種類のポーションは一番強い効果だけが効きます。同じものを重ねて使うと効果時間（回数）が延びます。攻撃・防御などの戦闘ポーションは冒険中の戦いに効き、回復ポーションは使った瞬間にHPが戻ります。${more.length ? `<br>スキルツリーの「${[...new Set(more)].join('」「')}」で、ほかの種類も出るようになります。` : ''}</p>`;
   renderActiveBuffs();
 }
 function renderActiveBuffs() {
@@ -1147,19 +1208,40 @@ function renderActiveBuffs() {
   const now = Date.now();
   box.innerHTML = SV.buffs.filter((b) => b.until > now).map((b) => {
     const P = POTIONS[b.kind], s = Math.ceil((b.until - now) / 1000);
-    return `<p style="margin:2px 0;color:${P.color}">${P.icon} ${P.name} ${ROMAN[b.tier - 1]}（${P.fmt(P.tiers[b.tier - 1].v)}）残り ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</p>`;
+    return `<p style="margin:2px 0;color:${P.color}">${P.icon} ${P.name} ${ROMAN[b.tier - 1]}（${P.fmt(P.tiers[b.tier - 1].v)}）${b.left ? '' : '残り '}${buffLeft(b, s)}</p>`;
   }).join('') || '<p class="note" style="margin:0">なし</p>';
 }
 $('#potionBody').addEventListener('click', (e) => {
+  const br = e.target.closest('[data-brew]');
+  if (br) {
+    const key = br.dataset.brew, kind = key.slice(0, -1), tier = +key.slice(-1), P = POTIONS[kind];
+    if (!has('brew') || !P || tier >= 3 || !(SV.potions[key] >= 3)) return;
+    SV.potions[key] -= 3; SV.potions[kind + (tier + 1)] = (SV.potions[kind + (tier + 1)] || 0) + 1;
+    save(); sfx.buy(); renderPotions();
+    return toast(`⚗️ 調合して ${P.icon} ${P.name} ${ROMAN[tier]} ができた！`, P.color);
+  }
   const b = e.target.closest('[data-use]'); if (!b) return;
-  const key = b.dataset.use, kind = key.slice(0, -1), tier = +key.slice(-1);
-  if (!(SV.potions[key] > 0)) return;
+  const key = b.dataset.use, kind = key.slice(0, -1), tier = +key.slice(-1), P = POTIONS[kind];
+  if (!P || !(SV.potions[key] > 0)) return;
+  const t = P.tiers[tier - 1], now = Date.now();
+  if (P.instant) {
+    const me = FW && FW.world.me;
+    if (!me || !me.alive) return toast('冒険中（倒れていない時）に使えます');
+    if (me.hp >= me.maxHp) return toast('HPは満タンです');
+    const h = Math.min(me.maxHp - me.hp, Math.round(me.maxHp * t.v));
+    me.hp += h; FW.view.float?.(me, '+' + fmt(h), 'heal');
+  } else if (P.charge) {
+    const same = SV.buffs.find((x) => x.kind === kind && x.tier === tier && x.until > now && x.left > 0);
+    if (same) same.left += t.n; else SV.buffs.push({ kind, tier, until: now + 7 * 86400000, left: t.n });
+  } else {
+    const dur = t.min * 60000 * potDurMul();
+    const same = SV.buffs.find((x) => x.kind === kind && x.tier === tier && x.until > now);
+    if (same) same.until += dur; else SV.buffs.push({ kind, tier, until: now + dur });
+  }
   SV.potions[key]--; track('potion');
-  const P = POTIONS[kind], dur = P.tiers[tier - 1].min * 60000, now = Date.now();
-  const same = SV.buffs.find((x) => x.kind === kind && x.tier === tier && x.until > now);
-  if (same) same.until += dur; else SV.buffs.push({ kind, tier, until: now + dur });
   save(); sfx.potion(); updateHeader(); renderPotions();
-  toast(`${P.icon} ${P.name} ${ROMAN[tier - 1]} を使った！（${P.fmt(P.tiers[tier - 1].v)}）`, P.color);
+  if (P.stat) refreshMe();
+  toast(`${P.icon} ${P.name} ${ROMAN[tier - 1]} を使った！（${P.fmt(t.v)}）`, P.color);
 });
 
 // ================= 連携画面 =================
@@ -1320,7 +1402,7 @@ function renderSettings() {
         <dt>ロール回数</dt><dd>${fmt(SV.rolls)}</dd>
         <dt>称号</dt><dd>${ownN} / ${TITLES.filter(canHave).length}種</dd>
         <dt>最高レア</dt><dd>${best ? `<b class="t${best.tier}">${esc(best.name)}</b>（${odds(best.n)}）` : '―'}</dd>
-        <dt>Luck</dt><dd>${Math.round(treeLuck() * 100)}%（ツリー上限300%）</dd>
+        <dt>Luck</dt><dd>${Math.round(treeLuck() * 100)}%（ツリーで最大400%）</dd>
         <dt>PvP</dt><dd>${SV.pvp.w}勝 ${SV.pvp.l}敗</dd>
         <dt>連携称号</dt><dd>${linkedSet().size}個</dd>
         <dt>開始日</dt><dd>${new Date(SV.created).toLocaleDateString('ja-JP')}</dd>

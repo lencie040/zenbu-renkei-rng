@@ -1,5 +1,5 @@
 // 戦闘データ（称号・敵のステータス）。実際の戦闘は js/action/ の3Dアクション
-import { TITLE, SHAPES, titleStats, skillParams, SKILL_TYPES, tierOf, powerOf } from './data.js?v=1.7.0';
+import { TITLE, SHAPES, titleStats, skillParams, SKILL_TYPES, tierOf, powerOf } from './data.js?v=1.9.0';
 
 // プレイヤーの戦闘データ（装備中の称号から作る）
 // bonus: スキルツリーの {hp, atk, def}（割合）
@@ -14,12 +14,12 @@ export function playerFighter(name, titleIds, bonus = {}) {
   st.hp *= 1 + (bonus.hp || 0);
   st.atk *= 1 + (bonus.atk || 0) + pv('atk') / 100;
   st.def *= 1 + (bonus.def || 0) + pv('def') / 100;
-  st.spd *= 1 + pv('spd') / 100;
+  st.spd *= 1 + pv('spd') / 100 + (bonus.spd || 0);
   const skills = [main, sub].filter(Boolean).map((t) => ({ ...t.skill, from: t.name }));
   return {
     name, title: main.name, titleId: main.id, sub: sub ? sub.name : null, tier: main.tier,
     maxHp: Math.round(st.hp), atk: Math.round(st.atk), def: Math.round(st.def), spd: Math.round(st.spd),
-    crit: 0.08 + pv('crit') / 100, regen: pv('regen') / 100, skills,
+    crit: Math.min(0.6, 0.08 + pv('crit') / 100 + (bonus.crit || 0)), critMul: 1.6 + (bonus.critMul || 0), regen: pv('regen') / 100 + (bonus.regen || 0), skills,
   };
 }
 
