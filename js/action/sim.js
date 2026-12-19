@@ -192,7 +192,7 @@ export class World {
     }
     u.cd[key] = sk.cd * u.cdMul; u.castT = 0.3;
     const p = sk.p, face = u.face, x = u.x, z = u.z;
-    this.emit('cast', { id: u.id, type: sk.type, name: sk.name, x, z, face, tx, tz });
+    this.emit('cast', { id: u.id, skill: sk.type, range: 3.6 + u.r, name: sk.name, x, z, face, tx, tz });
     switch (sk.type) {
       case 'strike': this.sector(u, x, z, face, 3.6 + u.r, 150, p.mult, { kb: 8 }); break;
       case 'multi': {

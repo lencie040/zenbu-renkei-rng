@@ -1,6 +1,7 @@
 // 3Dアクションバトルの見た目と操作（Three.js）
 import * as THREE from '../../vendor/three.module.min.js';
-import { ARENA_R } from './sim.js';
+import { createArt, dressUnit } from './art.js';
+import { icon, scatter } from '../astral.js';
 import { SKILL_TYPES } from '../data.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -11,6 +12,7 @@ const SKILL_COLOR = { strike: 0xffd36b, multi: 0x8ad8ff, pierce: 0xfff1a8, drain
 // cfg: { world, mode, area, me: {name,title,tier,sub}, foeLabel, colorOf, auto, onAuto, onExit, onEnd, sfx, room }
 export function openArena(root, cfg) {
   const W = cfg.world;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const isTouch = matchMedia('(pointer: coarse)').matches;
   root.hidden = false;
   document.body.classList.add('in-arena');
@@ -18,6 +20,7 @@ export function openArena(root, cfg) {
   const skills = meU.f.skills;
   root.innerHTML = `
     <canvas class="ar-cv"></canvas>
+    <div class="ar-vignette"></div>
     <div class="ar-nums"></div>
     <div class="ar-hud">
       <div class="ar-top">
@@ -31,9 +34,9 @@ export function openArena(root, cfg) {
       </div>
       <div class="ar-stickzone"><div class="ar-stick" hidden><i></i></div></div>
       <div class="ar-btns">
-        ${skills.map((s, i) => `<button class="ar-b ar-sk" data-b="s${i}" title="${esc(s.name)}"><span class="ic">${SKILL_ICON[s.type] || '✦'}</span><span class="nm">${esc(s.name)}</span><span class="cdv"></span><kbd>${i ? 'L' : 'K'}</kbd></button>`).join('')}
-        <button class="ar-b ar-dash" data-b="dash"><span class="ic">💨</span><span class="nm">ダッシュ</span><span class="cdv"></span><kbd>Space</kbd></button>
-        <button class="ar-b ar-atk" data-b="atk"><span class="ic">⚔</span><span class="nm">攻撃</span><kbd>J</kbd></button>
+        ${skills.map((s, i) => `<button class="ar-b ar-sk" data-b="s${i}" title="${esc(s.name)}"><span class="ic">${icon(s.type)}</span><span class="nm">${esc(s.name)}</span><span class="cdv"></span><kbd>${i ? 'L' : 'K'}</kbd></button>`).join('')}
+        <button class="ar-b ar-dash" data-b="dash"><span class="ic">${icon('dash')}</span><span class="nm">ダッシュ</span><span class="cdv"></span><kbd>Space</kbd></button>
+        <button class="ar-b ar-atk" data-b="atk"><span class="ic">${icon('atk')}</span><span class="nm">攻撃</span><kbd>J</kbd></button>
       </div>
       ${isTouch ? '' : '<div class="ar-keys">移動 WASD / 矢印　攻撃 J・左クリック　スキル K・L　ダッシュ Space・Shift</div>'}
       <div class="ar-center"></div>
@@ -46,64 +49,19 @@ export function openArena(root, cfg) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75));
   const scene = new THREE.Scene();
-  const sky = new THREE.Color(cfg.area.sky?.[0] || '#1a1f4a');
-  const accent = new THREE.Color(cfg.area.accent || '#7ad1ff');
-  scene.background = sky.clone().multiplyScalar(0.55);
-  scene.fog = new THREE.Fog(scene.background, 28, 62);
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
-  scene.add(new THREE.HemisphereLight(0xdfe8ff, sky.clone().multiplyScalar(0.4), 1.25));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.1); sun.position.set(6, 14, 8); scene.add(sun);
-
   const disposables = [];
   const keep = (x) => { disposables.push(x); return x; };
-  // 地面
-  const groundCol = sky.clone().lerp(new THREE.Color('#6d7f6a'), 0.6);
-  const ground = new THREE.Mesh(keep(new THREE.CircleGeometry(ARENA_R + 0.4, 72)), keep(new THREE.MeshLambertMaterial({ color: groundCol })));
-  ground.rotation.x = -Math.PI / 2; scene.add(ground);
-  for (let r = 4; r < ARENA_R; r += 4.5) {
-    const ring = new THREE.Mesh(keep(new THREE.RingGeometry(r - 0.04, r + 0.04, 96)), keep(new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.16 })));
-    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; scene.add(ring);
-  }
-  const edge = new THREE.Mesh(keep(new THREE.TorusGeometry(ARENA_R + 0.3, 0.16, 8, 120)), keep(new THREE.MeshBasicMaterial({ color: accent })));
-  edge.rotation.x = Math.PI / 2; edge.position.y = 0.1; scene.add(edge);
-  const outer = new THREE.Mesh(keep(new THREE.RingGeometry(ARENA_R + 0.4, 70, 72)), keep(new THREE.MeshLambertMaterial({ color: groundCol.clone().multiplyScalar(0.5) })));
-  outer.rotation.x = -Math.PI / 2; outer.position.y = -0.02; scene.add(outer);
-  const pillarGeo = keep(new THREE.CylinderGeometry(0.5, 0.7, 5, 8)), pillarMat = keep(new THREE.MeshLambertMaterial({ color: groundCol.clone().multiplyScalar(1.3) }));
-  const gemGeo = keep(new THREE.OctahedronGeometry(0.55)), gemMat = keep(new THREE.MeshBasicMaterial({ color: accent }));
-  const gems = [];
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2, R = ARENA_R + 3;
-    const p = new THREE.Mesh(pillarGeo, pillarMat); p.position.set(Math.sin(a) * R, 2.5, Math.cos(a) * R); scene.add(p);
-    const g = new THREE.Mesh(gemGeo, gemMat); g.position.set(Math.sin(a) * R, 5.8, Math.cos(a) * R); scene.add(g); gems.push(g);
-  }
-  // 星
-  const starGeo = keep(new THREE.BufferGeometry());
-  const sp = new Float32Array(600 * 3);
-  for (let i = 0; i < 600; i++) { const a = Math.random() * Math.PI * 2, e = Math.random() * 0.9 + 0.1, R = 90; sp.set([Math.cos(a) * Math.cos(e) * R, Math.sin(e) * R, Math.sin(a) * Math.cos(e) * R], i * 3); }
-  starGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
-  scene.add(new THREE.Points(starGeo, keep(new THREE.PointsMaterial({ color: 0xffffff, size: 0.6, fog: false }))));
+  const art = createArt(scene, cfg.area, keep, reduced);
+  const shadowGeo = keep(new THREE.PlaneGeometry(1,1));
+  const shadowMat = keep(new THREE.MeshBasicMaterial({map:art.glow, color:0x020516, transparent:true, opacity:.96, depthWrite:false}));
 
-  // ---------- キャラ ----------
-  const shadowGeo = keep(new THREE.CircleGeometry(1, 20)), shadowMat = keep(new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false }));
   const barGeo = keep(new THREE.PlaneGeometry(1, 1));
   const tierColor = (t) => new THREE.Color(t >= 7 ? '#fff1b8' : cfg.colorOf(t));
-  function labelSprite(text, sub, color) {
-    const c = document.createElement('canvas'); c.width = 512; c.height = 128;
-    const g = c.getContext('2d');
-    g.textAlign = 'center'; g.font = '700 40px "Zen Kaku Gothic New", sans-serif';
-    g.lineWidth = 8; g.strokeStyle = 'rgba(0,0,0,.75)';
-    if (sub) { g.strokeText(sub, 256, 48); g.fillStyle = color; g.fillText(sub, 256, 48); }
-    g.font = '700 34px "Zen Kaku Gothic New", sans-serif';
-    g.strokeText(text, 256, sub ? 100 : 76); g.fillStyle = '#fff'; g.fillText(text, 256, sub ? 100 : 76);
-    const tex = keep(new THREE.CanvasTexture(c)); tex.colorSpace = THREE.SRGBColorSpace;
-    const s = new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, fog: false })));
-    s.scale.set(4, 1, 1); s.renderOrder = 10;
-    return s;
-  }
   function hpBar(color) {
     const g = new THREE.Group();
     const bg = new THREE.Mesh(barGeo, keep(new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55, depthTest: false, fog: false })));
-    const fg = new THREE.Mesh(barGeo, keep(new THREE.MeshBasicMaterial({ color, depthTest: false, fog: false })));
+    const fg = new THREE.Mesh(barGeo, keep(new THREE.MeshBasicMaterial({ color, transparent: true, depthTest: false, fog: false })));
     bg.scale.set(1.6, 0.16, 1); fg.scale.set(1.56, 0.11, 1); fg.position.z = 0.001; bg.renderOrder = 11; fg.renderOrder = 12;
     g.add(bg, fg); g.userData.fg = fg;
     return g;
@@ -113,51 +71,16 @@ export function openArena(root, cfg) {
     const root3 = new THREE.Group();
     const body = new THREE.Group(); root3.add(body);
     let height = 2;
-    const sh = new THREE.Mesh(shadowGeo, shadowMat); sh.rotation.x = -Math.PI / 2; sh.position.y = 0.02; sh.scale.setScalar(u.r * 1.3); root3.add(sh);
-    const vis = { u, root: root3, body, height, flash: [] };
-    if (u.kind === 'hero') {
-      const isMine = u.team === 0;
-      const tc = isMine ? tierColor(cfg.me.tier) : tierColor(u.f.tier || 0);
-      const mat = keep(new THREE.MeshStandardMaterial({ color: tc, roughness: 0.45, metalness: 0.15, emissive: tc, emissiveIntensity: 0.12 }));
-      const torso = new THREE.Mesh(keep(new THREE.CapsuleGeometry(0.42, 0.65, 4, 12)), mat); torso.position.y = 0.95; body.add(torso);
-      const head = new THREE.Mesh(keep(new THREE.SphereGeometry(0.34, 16, 12)), keep(new THREE.MeshStandardMaterial({ color: 0xffe3cc, roughness: 0.6 }))); head.position.y = 1.75; body.add(head);
-      const eyeM = keep(new THREE.MeshBasicMaterial({ color: 0x1a1030 }));
-      for (const sx of [-0.12, 0.12]) { const e = new THREE.Mesh(keep(new THREE.SphereGeometry(0.05, 8, 6)), eyeM); e.position.set(sx, 1.78, 0.3); body.add(e); }
-      const sword = new THREE.Group();
-      const blade = new THREE.Mesh(keep(new THREE.BoxGeometry(0.1, 0.08, 1.3)), keep(new THREE.MeshStandardMaterial({ color: 0xe9f2ff, metalness: 0.8, roughness: 0.2, emissive: tc, emissiveIntensity: 0.35 })));
-      blade.position.z = 0.75; sword.add(blade); sword.position.set(0.5, 1.05, 0.1); body.add(sword); vis.sword = sword;
-      const aura = new THREE.Mesh(keep(new THREE.RingGeometry(0.75, 0.98, 40)), keep(new THREE.MeshBasicMaterial({ color: isMine ? tc : new THREE.Color('#ff5a6e'), transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide })));
-      aura.rotation.x = -Math.PI / 2; aura.position.y = 0.04; root3.add(aura); vis.aura = aura;
-      if ((isMine ? cfg.me.tier : u.f.tier) >= 4) {
-        const pillar = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.9, 0.9, 3.2, 24, 1, true)), keep(new THREE.MeshBasicMaterial({ color: tc, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })));
-        pillar.position.y = 1.6; root3.add(pillar); vis.pillar = pillar;
-      }
-      const lbl = labelSprite(u.name, u.f.title || '', '#' + tc.getHexString()); lbl.position.y = 2.75; root3.add(lbl);
-      if (!u.isMe) { vis.bar = hpBar(0xff5a6e); vis.bar.position.y = 2.25; root3.add(vis.bar); }
-      vis.mats = [mat];
-    } else {
-      const base = accent.clone().offsetHSL((u.id * 0.137) % 0.3 - 0.15, 0, u.boss ? -0.1 : 0);
-      const mat = keep(new THREE.MeshStandardMaterial({ color: base, roughness: 0.5, emissive: base, emissiveIntensity: 0.15, flatShading: true }));
-      let geo, y = 0.7;
-      switch (u.shape) {
-        case 'atk': geo = new THREE.ConeGeometry(0.7, 1.6, 6); y = 0.8; break;
-        case 'tank': geo = new THREE.BoxGeometry(1.3, 1.2, 1.3); y = 0.6; break;
-        case 'spd': geo = new THREE.OctahedronGeometry(0.75); y = 0.95; break;
-        default: geo = new THREE.SphereGeometry(0.75, 14, 10); y = 0.65;
-      }
-      const m = new THREE.Mesh(keep(geo), mat); m.position.y = y; if (u.shape === 'bal') m.scale.y = 0.8; body.add(m);
-      const eyeM = keep(new THREE.MeshBasicMaterial({ color: u.boss ? 0xff2a2a : 0xffffff }));
-      for (const sx of [-0.22, 0.22]) { const e = new THREE.Mesh(keep(new THREE.SphereGeometry(0.1, 8, 6)), eyeM); e.position.set(sx, y + 0.15, 0.62); body.add(e); }
-      const sc = u.boss ? 1.9 : u.minion ? 0.75 : 1;
-      body.scale.setScalar(sc);
-      if (u.boss) {
-        const crown = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.45, 0.5, 0.35, 6, 1, true)), keep(new THREE.MeshStandardMaterial({ color: 0xffcb3d, metalness: 0.8, roughness: 0.3, side: THREE.DoubleSide })));
-        crown.position.y = y + 1.0; body.add(crown);
-      }
-      height = (y * 2 + 0.3) * sc;
-      vis.bar = hpBar(u.boss ? 0xffcb3d : 0xff5a6e); vis.bar.position.y = height + 0.35; vis.bar.scale.setScalar(u.boss ? 1.6 : u.minion ? 0.7 : 1); root3.add(vis.bar);
-      if (!u.minion) { const lbl = labelSprite(u.name, u.boss ? 'BOSS' : '', '#ffcb3d'); lbl.position.y = height + (u.boss ? 1.7 : 0.9); lbl.scale.multiplyScalar(u.boss ? 1.2 : 0.85); root3.add(lbl); }
-      vis.mats = [mat];
+    const sh = new THREE.Mesh(shadowGeo, shadowMat); sh.rotation.x = -Math.PI / 2; sh.position.y = 0.02; sh.scale.setScalar(u.r * 5.8); root3.add(sh);
+    const vis = { u, root: root3, body, height };
+    const tint = u.kind === 'hero' ? tierColor(u.isMe ? cfg.me.tier : u.f.tier || 0)
+      : new THREE.Color(art.light).offsetHSL(u.minion ? .08 : -.07, -.1, -.1);
+    height = dressUnit(vis, art, tint, keep, reduced);
+    if (!u.isMe) {
+      vis.bar = hpBar(u.boss ? 0xffcb3d : 0xff5a6e);
+      vis.bar.position.y = height + .22;
+      vis.bar.scale.setScalar(u.boss ? 1.6 : u.minion ? .7 : 1);
+      root3.add(vis.bar);
     }
     // 状態の飾り
     const bubble = new THREE.Mesh(keep(new THREE.SphereGeometry(1.05, 20, 14)), keep(new THREE.MeshBasicMaterial({ color: 0x6bb8ff, transparent: true, opacity: 0.22, depthWrite: false })));
@@ -194,12 +117,44 @@ export function openArena(root, cfg) {
     const geo = new THREE.BufferGeometry(), pos = new Float32Array(n * 3), vel = [];
     for (let i = 0; i < n; i++) { pos.set([x, y, z], i * 3); vel.push([(Math.random() - 0.5) * speed, Math.random() * speed, (Math.random() - 0.5) * speed]); }
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color, size: 0.28, transparent: true, depthWrite: false }));
+    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color, map:art.glow, size: 0.55, blending:THREE.AdditiveBlending, transparent: true, depthWrite: false }));
     addFx(pts, 0.6, (f, k, dt) => {
       const a = geo.attributes.position.array;
       for (let i = 0; i < n; i++) { vel[i][1] -= 12 * dt; a[i * 3] += vel[i][0] * dt; a[i * 3 + 1] = Math.max(0.05, a[i * 3 + 1] + vel[i][1] * dt); a[i * 3 + 2] += vel[i][2] * dt; }
       geo.attributes.position.needsUpdate = true; pts.material.opacity = 1 - k;
     });
+  }
+  // 振り抜く方向に合わせて弧を描き、刃先から柄に向けて光を減衰。
+  function slash(e, color) {
+    const arc=e.arc*Math.PI/180, fin=e.fin, hostile=e.foe || VIS.get(e.id)?.u.team===1;
+    const c=new THREE.Color(color), positions=[], colors=[], index=[];
+    for(let i=0;i<=30;i++){
+      const t=i/30, a=(t-.5)*arc, s=Math.sin(a), z=Math.cos(a);
+      const width=Math.sin(t*Math.PI)**.6;
+      for(const [r,b] of [[1-.44*width,.05],[1-.065*width,.78],[1,1]]){
+        positions.push(s*r*e.range,.72+(fin?.65:.34)*(t-.5),z*r*e.range);
+        colors.push(c.r*b,c.g*b,c.b*b);
+      }
+      if(i<30)for(let j=i*3;j<i*3+2;j++)index.push(j,j+1,j+3,j+3,j+4,j+1);
+    }
+    const mesh=new THREE.BufferGeometry();
+    mesh.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    mesh.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));mesh.setIndex(index);
+    const sweep=new THREE.Mesh(mesh,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,depthWrite:false}));
+    sweep.position.set(e.x,0,e.z);
+    addFx(sweep,fin?.34:.24,(_,k)=>{
+      sweep.rotation.y=e.face+(reduced?0:(k-.5)*.55);
+      sweep.scale.setScalar(.88+.16*k);sweep.material.opacity=1-k*k;
+    });
+    if(!hostile) cfg.sfx?.slash?.(fin);
+  }
+  function glint(x,y,z,color,size,life) {
+    if(reduced)return;
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(size,size),new THREE.MeshBasicMaterial({
+      map:art.glow,color,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending
+    }));
+    m.position.set(x,y,z);m.quaternion.copy(camera.quaternion);
+    addFx(m,life,(_,k)=>{m.material.opacity=1-k;m.scale.setScalar(.7+k);});
   }
   const TELE = new Map();
   function onEvent(e) {
@@ -207,8 +162,10 @@ export function openArena(root, cfg) {
     switch (e.type) {
       case 'spawn': if (!VIS.has(e.id)) { const u = W.units.find((x) => x.id === e.id); if (u) { const vv = buildUnit(u); vv.body.scale.multiplyScalar(0.01); vv.grow = 0; } } break;
       case 'swing': {
-        const m = flatSector(e.x, e.z, e.face, 0.5, e.range, (e.arc * Math.PI) / 180, e.foe ? 0xff5a6e : e.fin ? 0xffe9a8 : 0xffffff, 0.55);
-        addFx(m, e.fin ? 0.26 : 0.18, (f, k) => { m.material.opacity = 0.55 * (1 - k); });
+        const color=e.foe || v?.u.team ? 0xff495b : e.fin ? 0xffcd63 : 0x74e8ff;
+        slash(e,color);
+        const m=flatSector(e.x,e.z,e.face,.5,e.range,e.arc*Math.PI/180,color,.28);
+        addFx(m,.2,(_,k)=>{m.material.opacity=.28*(1-k);});
         if (v) v.swing = 0.2;
         const t = TELE.get(e.id); if (t) { scene.remove(t); t.geometry.dispose(); t.material.dispose(); TELE.delete(e.id); }
         break;
@@ -218,21 +175,26 @@ export function openArena(root, cfg) {
         const m = e.r ? new THREE.Mesh(new THREE.CircleGeometry(e.r, 40), new THREE.MeshBasicMaterial({ color: 0xff2a3a, transparent: true, opacity: 0.15, depthWrite: false }))
           : flatSector(e.x, e.z, e.face, 0.3, e.range, (e.arc * Math.PI) / 180, 0xff2a3a, 0.15);
         if (e.r) { m.rotation.x = -Math.PI / 2; m.position.set(e.x, 0.05, e.z); }
+        m.material.map=art.warning;
+        m.material.color.set(0xff243a);
         scene.add(m); TELE.set(e.id, m); m.userData = { t: 0, life: e.t };
         break;
       }
       case 'boom': {
         const col = e.kind === 'fire' ? 0xff7a3d : e.kind === 'meteor' ? 0xffcb3d : 0xff5a6e;
+        glint(e.x, .7, e.z, col, e.r*2, .29);
         ringFx(e.x, e.z, e.r, col, 0.5); burst(e.x, 0.4, e.z, col, 18, 8);
         if (e.kind === 'slam') { for (const [id, m] of TELE) if (m.geometry.type === 'CircleGeometry') { scene.remove(m); m.geometry.dispose(); m.material.dispose(); TELE.delete(id); } }
         if (Math.hypot(meU.x - e.x, meU.z - e.z) < e.r + 3) shake = Math.max(shake, 0.25);
         break;
       }
       case 'cast': {
-        const col = SKILL_COLOR[e.type] || 0xffffff;
+        const col = SKILL_COLOR[e.skill] || 0xffffff;
+        if(v?.u.isMe) cfg.sfx?.cast?.();
+        glint(e.x,1.35,e.z,col,3.6,.34);
         if (v) { v.cast = 0.3; popText(e.name, v, '#' + new THREE.Color(col).getHexString()); }
-        switch (e.type) {
-          case 'strike': { const m = flatSector(e.x, e.z, e.face, 0.5, 4.2, (150 * Math.PI) / 180, col, 0.7); addFx(m, 0.3, (f, k) => { m.material.opacity = 0.7 * (1 - k); }); break; }
+        switch (e.skill) {
+          case 'strike': { slash({...e,arc:150,fin:true},col); const m = flatSector(e.x, e.z, e.face, 0.5, e.range, (150 * Math.PI) / 180, col, 0.7); addFx(m, 0.3, (f, k) => { m.material.opacity = 0.7 * (1 - k); }); break; }
           case 'pierce': {
             const m = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 14), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
             m.position.set(e.x + Math.sin(e.face) * 7, 1, e.z + Math.cos(e.face) * 7); m.rotation.y = e.face;
@@ -243,13 +205,13 @@ export function openArena(root, cfg) {
           case 'stun': ringFx(e.x, e.z, 5, col, 0.45); shake = Math.max(shake, 0.15); break;
           case 'heal': if (v) burst(v.u.x, 1, v.u.z, col, 16, 3); break;
           case 'burn': case 'gamble': {
-            const tm = new THREE.Mesh(new THREE.CircleGeometry(e.type === 'burn' ? 2.6 : 2.8, 36), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.2, depthWrite: false }));
+            const tm = new THREE.Mesh(new THREE.CircleGeometry(e.skill === 'burn' ? 2.6 : 2.8, 48), new THREE.MeshBasicMaterial({ map:art.warning, color: col, transparent: true, opacity: 0.2, depthWrite: false }));
             tm.rotation.x = -Math.PI / 2; tm.position.set(e.tx, 0.05, e.tz);
-            const life = e.type === 'burn' ? 0.45 : 0.6;
-            addFx(tm, life, (f, k) => { tm.material.opacity = 0.15 + 0.25 * k; });
-            const ball = new THREE.Mesh(new THREE.SphereGeometry(e.type === 'burn' ? 0.45 : 0.8, 12, 10), new THREE.MeshBasicMaterial({ color: col }));
-            const sx = e.type === 'burn' ? e.x : e.tx + 3, sz = e.type === 'burn' ? e.z : e.tz - 2;
-            addFx(ball, life, (f, k) => { ball.position.set(sx + (e.tx - sx) * k, e.type === 'burn' ? 1 + Math.sin(k * Math.PI) * 4 : 12 * (1 - k), sz + (e.tz - sz) * k); });
+            const life = e.skill === 'burn' ? 0.45 : 0.6;
+            addFx(tm, life, (f, k) => { tm.material.opacity = 0.65 + 0.35 * k; });
+            const ball = new THREE.Mesh(new THREE.SphereGeometry(e.skill === 'burn' ? 0.45 : 0.8, 12, 10), new THREE.MeshBasicMaterial({ color: col }));
+            const sx = e.skill === 'burn' ? e.x : e.tx + 3, sz = e.skill === 'burn' ? e.z : e.tz - 2;
+            addFx(ball, life, (f, k) => { ball.position.set(sx + (e.tx - sx) * k, e.skill === 'burn' ? 1 + Math.sin(k * Math.PI) * 4 : 12 * (1 - k), sz + (e.tz - sz) * k); });
             break;
           }
           case 'execute': {
@@ -264,7 +226,15 @@ export function openArena(root, cfg) {
       }
       case 'dmg': {
         if (v) { v.flashT = 0.12; numText(e.d, v, e.crit ? 'crit' : e.me ? 'hurt' : ''); }
-        if (e.me) shake = Math.max(shake, e.crit ? 0.3 : 0.16);
+        if (e.me) {
+          shake = Math.max(shake, e.crit ? .3 : .16);
+          if (!reduced) $('.ar-vignette').animate([{opacity: .55},{opacity: 0}],{duration:320});
+        }
+        if (v && !reduced) {
+          const {x,z}=v.u, color=e.me?0xff677d:e.crit?0xffcd48:0xc0faff;
+          glint(x,1,z,color,e.crit?4:2.1,.18);
+          burst(x,1,z,color,e.crit?15:6,e.crit?7:4);
+        }
         if (!e.me && performance.now() - lastHitSfx > 70) { lastHitSfx = performance.now(); cfg.sfx?.hit?.(); }
         break;
       }
@@ -274,7 +244,24 @@ export function openArena(root, cfg) {
       case 'counter': if (v) ringFx(v.u.x, v.u.z, 1.6, 0xff9a3d, 0.3); break;
       case 'pop': burst(e.x, 1, e.z, e.kind === 'curse' ? 0xb97bff : 0x8ad8ff, 6, 3); break;
       case 'spark': burst(e.x, 1, e.z, 0xffffff, 5, 3); break;
-      case 'dash': if (v) ringFx(v.u.x, v.u.z, 1.2, 0xffffff, 0.25); break;
+      case 'dash': {
+        if (!v) break;
+        if (v.u.isMe) cfg.sfx?.dash?.();
+        const {x,z}=v.u, col=v.u.team?0xff738e:0x65eaff;
+        ringFx(x,z,1.2,col,.25);
+        if(!reduced){
+          const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:art.glow,color:col,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+          m.rotation.x=-Math.PI/2;
+          addFx(m,.43,(_,k)=>{
+            const dx=v.u.x-x,dz=v.u.z-z;
+            m.position.set(x+dx/2,.32,z+dz/2);
+            m.scale.set(2,1+Math.hypot(dx,dz)*1.5,1);
+            m.rotation.z=Math.atan2(dx,dz);
+            m.material.opacity=1-k;
+          });
+        }
+        break;
+      }
       case 'die': if (v) { v.dieT = 0; burst(e.x, 1, e.z, e.boss ? 0xffcb3d : 0xffffff, e.boss ? 40 : 16, e.boss ? 10 : 6); } break;
       case 'wave': banner('援軍が来た！'); break;
       case 'end': endAt = performance.now(); break;
@@ -450,16 +437,16 @@ export function openArena(root, cfg) {
       const u = v.u;
       v.root.position.x += (u.x - v.root.position.x) * Math.min(1, dt * 30);
       v.root.position.z += (u.z - v.root.position.z) * Math.min(1, dt * 30);
-      v.body.rotation.y = u.face;
+      v.body.rotation.y = !W.started && u.ctl === 'enemy' ? Math.atan2(meU.x-u.x,meU.z-u.z) : u.face;
       if (v.grow != null) { v.grow = Math.min(1, v.grow + dt * 3); const s0 = u.boss ? 1.9 : u.minion ? 0.75 : 1; v.body.scale.setScalar(s0 * (0.01 + 0.99 * v.grow)); if (v.grow >= 1) v.grow = null; }
       const bob = u.moving ? Math.abs(Math.sin(now / 90)) * 0.12 : Math.sin(now / 400) * 0.03;
-      v.body.position.y = bob;
-      if (v.sword) { v.swing = Math.max(0, (v.swing || 0) - dt); v.sword.rotation.y = v.swing > 0 ? -1.6 + (1 - v.swing / 0.2) * 3.2 : -0.5; v.sword.rotation.x = v.cast > 0 ? -1 : 0; }
+      v.body.position.y = reduced ? 0 : bob;
+      v.pose(now);
+      if (v.sword) { v.swing = Math.max(0, (v.swing || 0) - dt); v.sword.rotation.y = v.swing > 0 ? -1.6 + (1 - v.swing / 0.2) * 3.2 : .66; v.sword.rotation.x = v.cast > 0 ? -1.1 : v.swing > 0 ? 0 : -.29; }
       v.cast = Math.max(0, (v.cast || 0) - dt);
       v.flashT = Math.max(0, (v.flashT || 0) - dt);
       for (const m of v.mats) m.emissiveIntensity = v.flashT > 0 ? 0.9 : u.wind ? 0.5 + Math.sin(now / 40) * 0.3 : 0.15;
-      if (v.aura) { v.aura.rotation.z += dt * 1.5; v.aura.material.opacity = 0.6 + Math.sin(now / 300) * 0.25; }
-      if (v.pillar) v.pillar.material.opacity = 0.08 + Math.sin(now / 500) * 0.05;
+      if (v.aura && !reduced) { v.aura.rotation.z += dt * 1.5; v.aura.material.opacity = 0.6 + Math.sin(now / 300) * 0.25; }
       v.bubble.visible = u.fx.guard.t > 0; v.spikes.visible = u.fx.counter.t > 0; v.rage.visible = u.fx.atkUp.t > 0;
       if (v.spikes.visible) v.spikes.rotation.z += dt * 4;
       v.stars.visible = u.fx.stun > 0; v.stars.position.y = v.height + 0.2; v.stars.rotation.z += dt * 6;
@@ -469,7 +456,6 @@ export function openArena(root, cfg) {
         fg.scale.x = 1.56 * r; fg.position.x = -0.78 * (1 - r);
         v.bar.visible = u.alive && (u.hp < u.maxHp || u.boss || u.kind === 'hero');
       }
-      v.root.traverse((o) => { if (o.isSprite) o.visible = u.alive; });
       if (!u.alive) {
         v.dieT = (v.dieT ?? 0) + dt;
         v.body.scale.multiplyScalar(Math.max(0, 1 - dt * 4)); v.root.position.y = -v.dieT * 0.5;
@@ -479,7 +465,9 @@ export function openArena(root, cfg) {
     // 予兆
     for (const [id, m] of TELE) {
       m.userData.t += dt;
-      m.material.opacity = 0.12 + 0.4 * Math.min(1, m.userData.t / m.userData.life);
+      const charge = Math.min(1, m.userData.t / m.userData.life);
+      m.material.opacity = .68 + .32 * charge;
+      m.material.color.g = .02 + .19 * charge**4;
       const u = W.units.find((x) => x.id === id);
       if (!u || !u.alive || (!u.wind && m.userData.t > 0.1)) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); TELE.delete(id); }
     }
@@ -489,17 +477,20 @@ export function openArena(root, cfg) {
       f.update && f.update(f, k, dt);
       if (k >= 1) { scene.remove(f.obj); f.obj.geometry?.dispose(); f.obj.material?.dispose(); FX.splice(i, 1); }
     }
-    gems.forEach((g, i) => { g.rotation.y += dt; g.position.y = 5.8 + Math.sin(now / 600 + i) * 0.25; });
+    art.tick(now);
     // カメラ
     const portrait = camera.aspect < 1;
-    const off = portrait ? [0, 12.5, 14.5] : [0, 9.5, 11.5];
+    // 開始前は少し低い視点からエリア全体を見せ、操作開始時には追従視点に戻す。
+    const intro = reduced ? 0 : Math.min(1,Math.max(0,countdown/2.5));
+    const dolly = intro*intro*(3-2*intro);
+    const off = portrait ? [0, 12.5-4*dolly, 14.5] : [0, 9.5-2.75*dolly, 11.5];
     const tgt = W.me.alive ? W.me : { x: camLook.x, z: camLook.z };
     camLook.x += (tgt.x - camLook.x) * Math.min(1, dt * 6); camLook.z += (tgt.z - camLook.z) * Math.min(1, dt * 6);
     camPos.set(camLook.x + off[0], off[1], camLook.z + off[2]);
     shake = Math.max(0, shake - dt);
     camera.position.copy(camPos);
-    if (shake > 0) camera.position.add(new THREE.Vector3((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, 0));
-    camera.lookAt(camLook.x, 0.8, camLook.z - 2);
+    if (!reduced && shake > 0) camera.position.add(new THREE.Vector3((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, 0));
+    camera.lookAt(camLook.x, 1.16 + .35*dolly, camLook.z - 2.5 - 4*dolly);
     renderer.render(scene, camera);
     // 数字
     const w = root.clientWidth, h = root.clientHeight;
@@ -523,11 +514,13 @@ export function openArena(root, cfg) {
       if (!m) {
         const col = p.kind === 'curse' ? 0xb97bff : p.team === 0 ? tierColor(cfg.me.tier) : 0xff7a8a;
         m = new THREE.Mesh(orbGeo, new THREE.MeshBasicMaterial({ color: col }));
+        const shine=new THREE.Sprite(new THREE.SpriteMaterial({map:art.glow,color:col,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false}));
+        shine.scale.setScalar(7);m.add(shine);
         m.scale.setScalar(p.r); scene.add(m); PROJ.set(p, m);
       }
       m.position.set(p.x, 1, p.z);
     }
-    for (const [p, m] of PROJ) if (!seen.has(p)) { scene.remove(m); m.material.dispose(); PROJ.delete(p); }
+    for (const [p, m] of PROJ) if (!seen.has(p)) { scene.remove(m); m.material.dispose(); m.children[0].material.dispose(); PROJ.delete(p); }
   }
   const ZONE = new Map();
   const zoneGeo = keep(new THREE.CircleGeometry(1, 36));
@@ -536,7 +529,7 @@ export function openArena(root, cfg) {
     for (const z of W.zones) {
       seen.add(z);
       let m = ZONE.get(z);
-      if (!m) { m = new THREE.Mesh(zoneGeo, new THREE.MeshBasicMaterial({ color: 0xff6a2a, transparent: true, opacity: 0.4, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.scale.setScalar(z.r); m.position.set(z.x, 0.07, z.z); scene.add(m); ZONE.set(z, m); }
+      if (!m) { m = new THREE.Mesh(zoneGeo, new THREE.MeshBasicMaterial({ map:art.warning, color: 0xff6a2a, transparent: true, opacity: 0.4, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.scale.setScalar(z.r); m.position.set(z.x, 0.07, z.z); scene.add(m); ZONE.set(z, m); }
       m.material.opacity = 0.3 + Math.sin(now / 60) * 0.1;
     }
     for (const [z, m] of ZONE) if (!seen.has(z)) { scene.remove(m); m.material.dispose(); ZONE.delete(z); }
@@ -546,11 +539,17 @@ export function openArena(root, cfg) {
   // ---------- 外から使う ----------
   return {
     world: W,
-    showResult(html) { const r = $('.ar-result'); r.innerHTML = html; r.hidden = false; root.querySelector('.ar-btns').hidden = true; },
+    showResult(html) {
+      const r = $('.ar-result');
+      r.innerHTML = html; r.hidden = false;
+      root.querySelector('.ar-btns').hidden = true;
+      if (r.querySelector('.win')) scatter(r, cfg.me.tier);
+    },
     banner,
     destroy() {
       alive = false; cancelAnimationFrame(raf);
       removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('blur', blur); removeEventListener('resize', resize);
+      clearTimeout(exitArm);
       scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach((m) => { m.map?.dispose(); m.dispose(); }); });
       for (const d of disposables) d.dispose?.();
       renderer.dispose();

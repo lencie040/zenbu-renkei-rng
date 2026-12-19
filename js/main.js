@@ -7,7 +7,9 @@ import { scanAll, readLinkCode, signOf, b64e, b64d } from './links.js';
 import { playerFighter, fighterPower, enemyFighter } from './battle.js';
 import { PvpLink } from './net.js';
 
-const VERSION = '1.0.0';
+import { crest, scatter, initArt, icon } from './astral.js';
+initArt();
+const VERSION = '1.2.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -112,16 +114,19 @@ const sfx = (() => {
   }
   const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
   return {
-    tick: () => tone(1400 + Math.random() * 500, 0.03, 'square', 0.015),
+    tick: () => tone(1180 + Math.random() * 340, 0.05, 'sine', 0.035),
     reveal: (tier) => { const base = 72 + tier * 2; [0, 4, 7, 12].slice(0, 2 + Math.min(2, tier)).forEach((n, i) => tone(hz(base + n), 0.25, 'triangle', 0.07, i * 0.06)); },
     fanfare: (tier) => {
       const seq = tier >= 5 ? [0, 4, 7, 11, 12, 16, 19, 24] : [0, 4, 7, 12, 16];
-      seq.forEach((n, i) => tone(hz(67 + n), 0.5, 'sawtooth', 0.05, 0.35 + i * 0.09));
+      seq.forEach((n, i) => tone(hz(67 + n), 0.62, 'sine', 0.068, 0.35 + i * 0.09));
       seq.forEach((n, i) => tone(hz(55 + n), 0.6, 'triangle', 0.06, 0.35 + i * 0.09));
       tone(hz(43), 1.4, 'sine', 0.12, 0.3);
     },
     buy: () => [0, 7, 12].forEach((n, i) => tone(hz(76 + n), 0.2, 'triangle', 0.07, i * 0.07)),
-    hit: () => tone(140, 0.12, 'square', 0.05),
+    hit: () => { tone(118, 0.13, 'triangle', 0.1); tone(68, 0.15, 'sine', .09); },
+    slash: (fin) => { tone(fin ? 410 : 640, .09, 'triangle', .045); tone(285, .08, 'triangle', .04, .03); },
+    cast: () => [0, 7, 14].forEach((n,i)=>tone(hz(61+n), .26, 'sine', .06, i*.044)),
+    dash: () => [0, 5, 9].forEach((n,i)=>tone(hz(50+n), .14, 'triangle', .06, i*.026)),
     win: () => [0, 4, 7, 12, 16].forEach((n, i) => tone(hz(72 + n), 0.3, 'triangle', 0.07, i * 0.1)),
     lose: () => [7, 4, 0, -5].forEach((n, i) => tone(hz(64 + n), 0.35, 'triangle', 0.06, i * 0.14)),
     potion: () => [0, 5, 9, 14].forEach((n, i) => tone(hz(79 + n), 0.18, 'sine', 0.06, i * 0.05)),
@@ -198,6 +203,7 @@ function start(user) {
 }
 function applyTheme() {
   const a = AREA[SV.area] || AREAS[0], r = document.documentElement.style;
+  document.documentElement.dataset.area=a.id;
   r.setProperty('--sky1', a.sky[0]); r.setProperty('--sky2', a.sky[1]); r.setProperty('--sky3', a.sky[2]); r.setProperty('--accent', a.accent);
 }
 
@@ -252,7 +258,7 @@ addEventListener('focus', () => { if (SV) rescan(true); });
 function updateHeader() {
   if (!SV) return;
   $('#meName').innerHTML = `<span style="color:${USER_COLOR[USER]}">●</span> ${esc(dispName(USER))}`;
-  $('#meArea').textContent = '📍 ' + AREA[SV.area].name;
+  $('#meArea').textContent = '✦ ' + AREA[SV.area].name;
   $('#hCoins').textContent = fmt(SV.coins);
   const luck = luckFor(SV.rolls + 1);
   $('#hLuck').textContent = Math.round(luck * 100) + '%';
@@ -280,7 +286,7 @@ function tickBuffs() {
 // ================= タブ =================
 let currentTab = 'roll';
 function show(tab) {
-  currentTab = tab;
+  currentTab = tab; document.body.dataset.tab=tab;
   $$('.tab').forEach((s) => (s.hidden = s.dataset.tab !== tab));
   $$('#tabs button').forEach((b) => (b.getAttribute('data-go') === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   ({ roll: renderRoll, titles: renderTitles, tree: renderTree, battle: renderBattleTab, potion: renderPotions, link: renderLink, settings: renderSettings })[tab]?.();
@@ -296,7 +302,7 @@ function renderRoll() {
   if (main) {
     aura.className = 'aura t' + main.tier; aura.textContent = main.name;
     $('#auraSub').innerHTML = `${odds(main.n)}・${RARITY[main.tier].name}${sub ? `　＋サブ <b class="t${sub.tier}">${esc(sub.name)}</b>` : ''}　戦闘力 ${fmt(fighterPower(myFighter()))}`;
-  } else { aura.className = 'aura'; aura.textContent = '― なし ―'; $('#auraSub').textContent = 'ロールして最初の称号を手に入れよう'; }
+  } else { aura.className = 'aura'; aura.textContent = '未装備'; $('#auraSub').textContent = 'ロールして最初の称号を手に入れよう'; }
   $('#areaSwitch').innerHTML = AREAS.map((a) => {
     const open = areaOpen(a.id);
     return `<button role="radio" data-area="${a.id}" aria-checked="${a.id === SV.area}" ${open ? '' : 'disabled title="スキルツリーで解禁"'}>${open ? '' : '🔒 '}${esc(a.name)}</button>`;
@@ -322,10 +328,14 @@ function pick(luck) {
 }
 function spin(dur) {
   const roller = $('#roller'), name = $('#rollName'), P = pool();
+  roller.style.setProperty('--duration', dur + 'ms');
   roller.classList.remove('revealed', 'pop'); roller.classList.add('spinning');
   $('#rollMeta').textContent = 'ロール中…';
   return new Promise((resolve) => {
-    if (document.hidden) { setTimeout(resolve, dur); return; }
+    if (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      name.textContent = ''; roller.style.removeProperty('--rc');
+      setTimeout(resolve, dur); return;
+    }
     const t0 = performance.now();
     const step = () => {
       const k = (performance.now() - t0) / dur;
@@ -333,7 +343,7 @@ function spin(dur) {
       const t = P[Math.floor(Math.random() * P.length)];
       name.textContent = t.name; name.className = 'roll-name t' + t.tier;
       roller.style.setProperty('--rc', colorOf(t.tier));
-      if (k < 0.85) sfx.tick();
+      if (k < 0.85 && !BT) sfx.tick();
       setTimeout(step, 40 + 230 * k * k);
     };
     step();
@@ -363,14 +373,16 @@ async function doRoll() {
   const roller = $('#roller'), name = $('#rollName');
   roller.classList.remove('spinning'); void roller.offsetWidth; roller.classList.add('revealed', 'pop');
   roller.style.setProperty('--rc', colorOf(res.tier));
+  if (!BT && currentTab === 'roll') scatter(roller, res.tier);
   name.textContent = res.name; name.className = 'roll-name t' + res.tier;
   $('#rollMeta').innerHTML = `${isNew ? '<span class="new">NEW</span>' : ''}${odds(res.n)}・${RARITY[res.tier].name}${coins ? `　<span class="coin">+${fmt(coins)} 🪙</span>` : ''}${luck >= 2 * treeLuck() && has('lucky10') && rollNo % 10 === 0 ? '　🔟ラッキー' : ''}`;
-  sfx.reveal(res.tier);
+  const cinematic = res.n >= SV.settings.cutMin && !document.hidden && !BT && !modal.open;
+  if (!cinematic && !BT) sfx.reveal(res.tier);
   save(); updateHeader(); renderRecent();
   if (equippedNow) { renderRoll(); if (SV.recent.length > 1) toast(`<b class="t${res.tier}">「${esc(res.name)}」</b>を装備しました`, colorOf(res.tier)); }
   if (currentTab !== 'roll' && res.tier >= 2) toast(`🎲 <b class="t${res.tier}">${esc(res.name)}</b>（${odds(res.n)}）${isNew ? ' NEW!' : ''}`, colorOf(res.tier));
   if (currentTab === 'titles') renderTitles();
-  if (res.n >= SV.settings.cutMin && !document.hidden) await cutscene(res, isNew);
+  if (cinematic) await cutscene(res, isNew);
   rolling = false; updateRollBtn();
   if (autoOn) autoTimer = setTimeout(doRoll, document.hidden ? 50 : 220);
 }
@@ -380,10 +392,12 @@ function cutscene(t, isNew) {
     const el = $('#cutscene');
     el.style.setProperty('--cc', colorOf(t.tier));
     el.className = t.n >= 100000 ? 'big' : '';
-    el.innerHTML = `<div class="burst"></div><div class="flash"></div><div class="cs-odds">${odds(t.n)}</div><div class="cs-name t${t.tier}">${esc(t.name)}</div><div class="cs-rar" style="color:${colorOf(t.tier)}">${RARITY[t.tier].name}${isNew ? '　NEW' : ''}</div>`;
+    el.dataset.tier=t.tier;
+    el.innerHTML = `${crest()}<div class="burst"></div><div class="flash"></div><div class="cs-odds">${odds(t.n)}</div><div class="cs-name t${t.tier}">${esc(t.name)}</div><div class="cs-rar" style="color:${colorOf(t.tier)}">${RARITY[t.tier].name}${isNew ? '　NEW' : ''}</div><span class="cs-skip">タップでスキップ</span>`;
     el.hidden = false; el.style.pointerEvents = 'auto';
     sfx.fanfare(t.tier);
-    const done = () => { if (!cutBusy) return; clearTimeout(timer); el.hidden = true; cutBusy = false; cutSkip = null; resolve(); };
+    const bloom = setTimeout(()=>scatter(el,t.tier,true),450);
+    const done = () => { if (!cutBusy) return; clearTimeout(timer); clearTimeout(bloom); el.hidden = true; el.replaceChildren(); cutBusy = false; cutSkip = null; resolve(); };
     const timer = setTimeout(done, t.n >= 100000 ? 4200 : 2700);
     setTimeout(() => { cutSkip = done; }, 700);
     el.onclick = () => cutSkip && cutSkip();
@@ -429,6 +443,7 @@ function renderTitles() {
     if (t.game) src = (!canHave(t) ? `🔒 ${t.only.join('・')}専用・` : L.has(t.id) ? '🔗 ' : '⛓ 未連携・') + esc(GAME[t.game].name);
     else if (t.area) src = '📍 ' + esc(AREA[t.area].name);
     return `<button class="tcard ${own ? '' : 'locked'}" data-t="${t.id}" style="--tc:${colorOf(t.tier)}">
+      ${own ? '<span class="insignia">'+icon(t.skill.type)+'</span>' : ''}
       <span class="nm ${own ? 't' + t.tier : ''}">${esc(t.name)}</span>
       <span class="od">${odds(t.n)}・${RARITY[t.tier].name}</span>
       ${src ? `<span class="src">${src}</span>` : ''}
@@ -557,20 +572,21 @@ function renderPve() {
   if (!pveArea || !areaOpen(pveArea)) pveArea = SV.area;
   const me = myFighter(), cleared = SV.pve[pveArea] || 0;
   $('#battleBody').innerHTML = `
-    <div class="panel">
+    <div class="panel combat-card">
       <div class="row" style="justify-content:space-between"><h3>あなたの戦力</h3><span class="power">戦闘力 <b>${fmt(fighterPower(me))}</b></span></div>
       <p class="note"><b class="t${me.tier}">${esc(me.title)}</b>${me.sub ? ` ＋ ${esc(me.sub)}` : ''}　HP ${fmt(me.maxHp)}・攻撃 ${fmt(me.atk)}・防御 ${fmt(me.def)}・素早さ ${fmt(me.spd)}</p>
       <p class="note">スキル：${me.skills.map((s) => `<b>${esc(s.name)}</b>（${SKILL_TYPES[s.type].label}・${s.cd}秒）`).join('　')}</p>
       <p class="note">${potionTierMax() ? `勝つと確率でポーション（I〜${ROMAN[potionTierMax() - 1]}）が手に入ります` : 'スキルツリーで「ポーション I 解禁」を取ると、勝利時にポーションが手に入ります'}</p>
-      ${HOWTO}
+      <details class="controls-help" ${matchMedia('(min-width: 701px)').matches ? 'open' : ''}><summary>操作方法</summary>${HOWTO}</details>
     </div>
     <div class="area-switch" id="pveAreas" style="margin-bottom:12px">${AREAS.map((a) => `<button role="radio" data-area="${a.id}" aria-checked="${a.id === pveArea}" ${areaOpen(a.id) ? '' : 'disabled'}>${areaOpen(a.id) ? '' : '🔒 '}${esc(a.name)}</button>`).join('')}</div>
-    <div class="panel">
+    <div class="panel stage-panel" style="--zone:${AREA[pveArea].accent}">
       <h3>${esc(AREA[pveArea].name)}　<small class="note">クリア ${cleared}/10</small></h3>
+      <div class="stage-progress" aria-hidden="true"><i style="width:${Math.max(0,Math.min(100,cleared*10))}%"></i></div>
       <div class="stage-grid" id="stages">${Array.from({ length: 10 }, (_, i) => {
         const s = i + 1, info = stageInfo(pveArea, s), open = s <= cleared + 1;
         const foe = enemyFighter(info.name, info.shape, info.sk, info.m, info.boss);
-        return `<button class="stage ${s <= cleared ? 'cleared' : ''} ${info.boss ? 'boss' : ''}" data-s="${s}" ${open ? '' : 'disabled'} title="${esc(info.name)}／戦闘力 ${fmt(fighterPower(foe))}">${info.boss ? '👑' : s}<small>${esc(info.name)}</small><small>⚔${fmt(fighterPower(foe))}</small></button>`;
+        return `<button class="stage ${s <= cleared ? 'cleared' : open ? 'next' : ''} ${info.boss ? 'boss' : ''}" data-s="${s}" ${open ? '' : 'disabled'} title="${esc(info.name)}／戦闘力 ${fmt(fighterPower(foe))}"><span>${info.boss?'BOSS':String(s).padStart(2,'0')}</span><small>${esc(info.name)}</small><small>⚔${fmt(fighterPower(foe))}</small></button>`;
       }).join('')}</div>
     </div>`;
 }
@@ -598,7 +614,7 @@ async function startPve(areaId, stage) {
 }
 function openArenaFor(M, w, area) {
   const me = myFighter();
-  BT.world = w;
+  cutSkip?.(); BT.world = w;
   BT.arena = M.openArena(arenaRoot, {
     world: w, mode: BT.mode, area: area || AREA[SV.area],
     me: { name: dispName(USER), title: me.title, tier: me.tier, sub: me.sub },

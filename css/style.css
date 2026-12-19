@@ -22,11 +22,6 @@ a { color: #9fd0ff; }
 
 /* ---------- 空 ---------- */
 #sky { position: fixed; inset: 0; z-index: -1; background: linear-gradient(180deg, var(--sky1), var(--sky2) 60%, var(--sky3)); transition: background 1s; overflow: hidden; }
-#sky .stars { position: absolute; inset: -50%; background-repeat: repeat; opacity: .7; }
-#sky .s1 { background-image: radial-gradient(1.5px 1.5px at 20px 30px, #fff, transparent), radial-gradient(1px 1px at 90px 120px, #fff, transparent), radial-gradient(1.2px 1.2px at 160px 60px, #dfe8ff, transparent), radial-gradient(1px 1px at 230px 170px, #fff, transparent); background-size: 260px 220px; animation: drift 160s linear infinite; }
-#sky .s2 { background-image: radial-gradient(2px 2px at 50px 80px, rgba(255,255,255,.9), transparent), radial-gradient(1.5px 1.5px at 300px 240px, rgba(200,220,255,.8), transparent); background-size: 380px 320px; animation: drift 260s linear infinite reverse; opacity: .5; }
-#sky .glow { position: absolute; left: 50%; top: 32%; width: 90vmax; height: 90vmax; margin: -45vmax 0 0 -45vmax; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 22%, transparent), transparent); opacity: .5; }
-@keyframes drift { to { transform: translate(260px, 220px); } }
 
 /* ---------- ボタン ---------- */
 .btn { border: 1px solid var(--line); background: var(--panel2); border-radius: 12px; padding: .6em 1.1em; font-weight: 700; transition: transform .1s, background .2s, border-color .2s; }
@@ -270,14 +265,10 @@ textarea { width: 100%; min-height: 70px; font-family: ui-monospace, Menlo, mono
 #cutscene { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; align-content: center; gap: 10px; text-align: center; pointer-events: none; background: radial-gradient(closest-side, color-mix(in srgb, var(--cc) 35%, transparent), rgba(0,0,0,.85)); animation: cutIn .35s ease-out; }
 #cutscene.big { background: radial-gradient(closest-side, color-mix(in srgb, var(--cc) 55%, transparent), #000); }
 #cutscene .cs-odds { font-family: var(--display); font-size: clamp(1rem, 4vw, 1.5rem); letter-spacing: .2em; color: var(--cc); opacity: 0; animation: up .6s .25s forwards; }
-#cutscene .cs-name { font-family: var(--display); font-size: clamp(2.4rem, 11vw, 5rem); line-height: 1.15; padding: 0 16px; opacity: 0; animation: slam .7s .55s cubic-bezier(.2, 1.4, .4, 1) forwards; }
+#cutscene .cs-name { font-family: var(--display); font-size: clamp(2.4rem, 11vw, 5rem); line-height: 1.15; padding: 0 16px; opacity: 0; }
 #cutscene .cs-rar { font-weight: 900; letter-spacing: .3em; opacity: 0; animation: up .6s .9s forwards; }
-#cutscene .burst { position: absolute; inset: 0; background: conic-gradient(from 0deg, transparent 0 8deg, color-mix(in srgb, var(--cc) 25%, transparent) 8deg 12deg, transparent 12deg 30deg); mask: radial-gradient(closest-side, transparent 10%, #000 40%, transparent 80%); animation: spin 8s linear infinite; opacity: .8; }
-#cutscene .flash { position: absolute; inset: 0; background: #fff; animation: flash .7s .4s forwards; opacity: 0; }
 @keyframes cutIn { from { opacity: 0; } }
 @keyframes up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-@keyframes slam { from { opacity: 0; transform: scale(2.4); filter: blur(10px); } to { opacity: 1; transform: none; filter: none; } }
-@keyframes flash { 0% { opacity: .9; } 100% { opacity: 0; } }
 #toasts { position: fixed; left: 50%; top: calc(70px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 90; display: grid; gap: 6px; width: min(440px, calc(100% - 24px)); pointer-events: none; }
 .toast { background: rgba(16, 22, 44, .95); border: 1px solid var(--line); border-left: 4px solid var(--tc, var(--accent)); border-radius: 12px; padding: 10px 14px; font-size: .9rem; box-shadow: 0 10px 30px rgba(0,0,0,.5); animation: tin .3s ease-out; }
 @keyframes tin { from { opacity: 0; transform: translateY(-10px); } }

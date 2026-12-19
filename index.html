@@ -11,16 +11,17 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/astral.css">
 </head>
 <body>
-<div id="sky" aria-hidden="true"><div class="stars s1"></div><div class="stars s2"></div><div class="glow"></div></div>
+<div id="sky" aria-hidden="true"><canvas id="paint"></canvas><div class="comet"></div></div>
 
 <!-- ログイン -->
 <section id="login" class="screen" hidden>
   <div class="login-card">
     <p class="kicker">ALL-LINKED TITLE RNG</p>
     <h1 class="logo">全部連携<span>RNG</span></h1>
-    <p class="lead">ほかのゲームでの実績が、ここの抽選に新しい称号を連れてくる。</p>
+    <p class="lead">ほかのゲームの実績で、新たな称号を解放しよう。</p>
     <div class="who-pick" id="whoPick" role="radiogroup" aria-label="ユーザーを選ぶ"></div>
     <form id="loginForm" autocomplete="off">
       <label for="pass" class="sr">パスコード</label>
@@ -54,8 +55,8 @@
       </div>
       <div class="roller" id="roller">
         <div class="roll-ring" aria-hidden="true"></div>
-        <div class="roll-name" id="rollName">ROLL</div>
-        <div class="roll-meta" id="rollMeta">ボタンを押して称号を引こう</div>
+        <div class="roll-name" id="rollName"></div>
+        <div class="roll-meta" id="rollMeta">ROLLで称号を引こう</div>
       </div>
       <div class="roll-actions">
         <button class="btn roll-btn" id="rollBtn" type="button"><span>ROLL</span></button>
