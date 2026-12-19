@@ -425,7 +425,7 @@ async function doRoll() {
   if (currentTab === 'link' && isNew && res.game) renderLink();
   if (cinematic) await cutscene(res, isNew);
   rolling = false; updateRollBtn();
-  if (autoOn) autoTimer = setTimeout(doRoll, document.hidden ? 50 : 220);
+  if (autoOn) autoTimer = setTimeout(doRoll, 220); // 裏でも表と同じ間隔（裏だけ速くならないように）
 }
 function cutscene(t, isNew, preview = false) {
   return new Promise((resolve) => {
