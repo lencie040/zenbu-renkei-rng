@@ -177,3 +177,21 @@ dialog[open] {animation:openPrize .28s cubic-bezier(.22,.85,.29,1.08)}
   .debut-card .src {text-wrap:balance}
   .card-star {top:5px;left:6px;font-size:.7rem}
 }
+
+/* やり込み */
+.tabs button.has-claim::after {content:attr(data-n);position:absolute;top:2px;right:calc(50% - 20px);min-width:15px;height:15px;padding:0 3px;border-radius:99px;background:#ff5c7a;color:#fff;font:800 .6rem/15px system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #071330}
+.ysum {display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center}
+.ysum small {display:block;color:var(--muted,#9aa3c7);font-size:.72rem}
+.ysum b {font-size:1.25rem;color:var(--gold,#ffcb3d)}
+.yh {margin:0 0 8px;font-size:1rem}
+.ylist {list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.ylist li {display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06)}
+.ylist li > div {flex:1;min-width:0;display:grid;gap:3px}
+.ylist li small {color:var(--muted,#9aa3c7);font-size:.74rem}
+.ylist li.ready {border-color:#ffcf6880;background:linear-gradient(90deg,#ffcb3d1c,transparent)}
+.ylist li.got {opacity:.55}
+.ybar {display:block;height:5px;border-radius:9px;background:rgba(255,255,255,.1);overflow:hidden}
+.ybar i {display:block;height:100%;background:linear-gradient(90deg,#7ee08a,#ffcb3d)}
+.ydone {font-size:.75rem;color:#7ee08a;font-weight:700;white-space:nowrap}
+.ybonus {display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;font-size:.85rem}
+.mstar {font-style:normal;color:#ffd75e;letter-spacing:-1px}

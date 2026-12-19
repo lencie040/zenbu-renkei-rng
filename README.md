@@ -63,6 +63,7 @@ Lencie / Goyo_Ota / tamakomugi の 3 人（＋ゲスト）。パスコードは�
 - `js/links.js` / `js/achievements.js` / `js/kasane-levels.js` — 各ゲームの記録の読み取り、譜面の星数と連携コード
 - `js/journal.js` / `js/festival.js` / `css/festival.css` — 連携画面と称号ごとの紋章
 - `tests/achievements.test.mjs` — 連携判定のテスト。Node.js 24 で `node --test tests/*.test.mjs` を実行
+- `js/yarikomi.js` — やり込み（実績と勲章・デイリーミッション・称号の熟練度★）
 - `js/battle.js` — 称号・敵の戦闘ステータス
 - `js/action/sim.js` — 3Dアクションの中身（当たり判定・AI・PvP同期。描画なしで動く）
 - `js/action/art.js` — エリアごとの舞台・キャラクターモデルと動き

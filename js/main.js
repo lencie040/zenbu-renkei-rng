@@ -9,10 +9,11 @@ import { medal } from './festival.js';
 import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.3.0';
 import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.3.0';
 import { PvpLink } from './net.js';
+import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS } from './yarikomi.js?v=1.4.0';
 
-import { crest, scatter, initArt, icon } from './astral.js?v=1.3.0-2';
+import { crest, scatter, initArt, icon } from './astral.js?v=1.4.0';
 initArt();
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -32,7 +33,7 @@ function freshSave() {
   return {
     v: 1, coins: 0, rolls: 0, inv: {}, first: {}, equip: [null, null], tree: { root: true },
     potions: {}, buffs: [], area: 'grass', pve: {}, pvp: { w: 0, l: 0 }, ghost: {}, linked: {}, codes: {},
-    recent: [], best: null, settings: { sound: true, cutMin: 1000, auto: false, autoEquip: true, autoBattle: false }, created: Date.now(),
+    recent: [], best: null, medals: 0, ach: {}, daily: null, dailyDays: 0, earned: 0, settings: { sound: true, cutMin: 1000, auto: false, autoEquip: true, autoBattle: false }, created: Date.now(),
   };
 }
 function loadSave(u) {
@@ -79,7 +80,7 @@ function buffVal(kind) {
   for (const b of SV.buffs) if (b.kind === kind && b.until > now) v = Math.max(v, POTIONS[kind].tiers[b.tier - 1].v);
   return v;
 }
-function luckFor(rollNo) { let l = treeLuck() + buffVal('luck'); if (has('lucky10') && rollNo % 10 === 0) l *= 2; return l; }
+function luckFor(rollNo) { let l = treeLuck() + medalLuck(SV) + buffVal('luck'); if (has('lucky10') && rollNo % 10 === 0) l *= 2; return l; }
 function rollTime() {
   let t = BASE_ROLL_TIME;
   for (const id of ['q3', 'q2', 'q1']) if (has(id)) { t = NODE[id].fx.rollTime; break; }
@@ -100,7 +101,8 @@ function pool(area = SV.area) {
 function potionTierMax() { return has('p3') ? 3 : has('p2') ? 2 : has('p1') ? 1 : 0; }
 function myFighter() {
   const ids = [SV.equip[0] || 'b01', has('sub') ? SV.equip[1] : null].filter(Boolean);
-  return playerFighter(dispName(USER), ids, { hp: treeSum('hp'), atk: treeSum('atk'), def: treeSum('def') });
+  const m = starOf(SV.inv[ids[0]]) * STAR_BONUS; // メイン称号の熟練度★
+  return playerFighter(dispName(USER), ids, { hp: treeSum('hp') + m, atk: treeSum('atk') + m, def: treeSum('def') + m });
 }
 
 // ================= サウンド =================
@@ -286,10 +288,10 @@ function updateHeader() {
   coins.textContent = fmt(SV.coins);
   const luck = luckFor(SV.rolls + 1);
   $('#hLuck').textContent = Math.round(luck * 100) + '%';
-  $('.chip.luck').classList.toggle('boosted', luck > treeLuck() + 1e-9);
-  $('.chip.luck').title = `Luck（ツリー ${Math.round(treeLuck() * 100)}%${buffVal('luck') ? ` ＋ポーション ${Math.round(buffVal('luck') * 100)}%` : ''}${has('lucky10') ? '・10回ごとに×2' : ''}）`;
+  $('.chip.luck').classList.toggle('boosted', luck > treeLuck() + medalLuck(SV) + 1e-9);
+  $('.chip.luck').title = `Luck（ツリー ${Math.round(treeLuck() * 100)}%${SV.medals ? ` ＋勲章 ${Math.round(medalLuck(SV) * 100)}%` : ''}${buffVal('luck') ? ` ＋ポーション ${Math.round(buffVal('luck') * 100)}%` : ''}${has('lucky10') ? '・10回ごとに×2' : ''}）`;
   $('#hRolls').textContent = fmt(SV.rolls);
-  renderBuffs();
+  renderBuffs(); updateYBadge();
 }
 function renderBuffs() {
   const now = Date.now();
@@ -313,7 +315,7 @@ function show(tab) {
   currentTab = tab; document.body.dataset.tab=tab;
   $$('.tab').forEach((s) => (s.hidden = s.dataset.tab !== tab));
   $$('#tabs button').forEach((b) => (b.getAttribute('data-go') === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
-  ({ roll: renderRoll, titles: renderTitles, tree: renderTree, battle: renderBattleTab, potion: renderPotions, link: renderLink, settings: renderSettings })[tab]?.();
+  ({ roll: renderRoll, titles: renderTitles, tree: renderTree, battle: renderBattleTab, potion: renderPotions, yari: renderYari, link: renderLink, settings: renderSettings })[tab]?.();
   scrollTo({ top: 0 });
 }
 $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-go]'); if (b) show(b.dataset.go); });
@@ -403,7 +405,10 @@ async function doRoll() {
   let coins = 0;
   if (!isNew) coins = Math.max(1, Math.round(dupCoins(res.n) * coinMult()));
   else { SV.first[res.id] = Date.now(); if (has('newbonus')) coins = Math.round(dupCoins(res.n) * 3 * coinMult()); }
-  SV.coins += coins;
+  SV.coins += coins; earn(coins);
+  track('roll'); if (res.tier >= 2) track('rare'); if (res.tier >= 3) track('epic'); if (isNew) track('new');
+  const st0 = starOf(SV.inv[res.id] - 1), st1 = starOf(SV.inv[res.id]);
+  if (!isNew && st1 > st0) toast(`<b class="t${res.tier}">「${esc(res.name)}」</b>の熟練度が ${stars(st1)} に上がった！`, colorOf(res.tier));
   if (!SV.best || res.n > (TITLE[SV.best]?.n || 0)) SV.best = res.id;
   let equippedNow = false;
   if (!SV.equip[0] || (SV.settings.autoEquip && res.n > (TITLE[SV.equip[0]]?.n || 0))) { SV.equip[0] = res.id; equippedNow = true; }
@@ -497,7 +502,7 @@ function renderTitles() {
       <span class="nm ${own ? 't' + t.tier : ''}">${esc(t.name)}</span>
       <span class="od">${odds(t.n)}・${RARITY[t.tier].name}</span>
       ${src ? `<span class="src">${src}</span>` : ''}
-      ${own ? `<span class="ct">×${fmt(own)}</span>` : ''}${eq ? `<span class="eq">${eq}</span>` : ''}
+      ${own ? `<span class="ct">${starOf(own) ? `<i class="mstar">${'★'.repeat(starOf(own))}</i> ` : ''}×${fmt(own)}</span>` : ''}${eq ? `<span class="eq">${eq}</span>` : ''}
     </button>`;
   }).join('') || `<p class="sub">${titleFilter === 'own' ? 'まだ称号を持っていません。ロールしよう！' : '該当なし'}</p>`;
 }
@@ -525,6 +530,7 @@ function openTitle(id) {
     ${t.passive ? `<div class="skill-box"><b>パッシブ</b><small>${PASSIVES[t.passive.type](t.passive.v)}</small></div>` : ''}
     <p class="note">${esc(where)}</p>
     ${t.accent&&canHave(t)?'<button data-demo class="btn small demo-btn">▷ 演出を見る</button>':''}
+    ${own ? `<div class="skill-box"><b>熟練度 <span class="mstar">${stars(starOf(own))}</span></b><small>メインに装備すると HP・攻撃・防御 +${Math.round(starOf(own) * STAR_BONUS * 100)}%（★1つにつき +${STAR_BONUS * 100}%）${nextStarAt(own) ? `。次の★まで あと${fmt(nextStarAt(own) - own)}枚` : '。最大です'}</small></div>` : ''}
     <p class="note">所持数 ${fmt(own)}${SV.first[id] ? `・初入手 ${new Date(SV.first[id]).toLocaleDateString('ja-JP')}` : ''}</p>
     <div class="m-actions">
       ${own ? `<button class="btn primary" data-eq="0" ${SV.equip[0] === id ? 'disabled' : ''}>メインに装備</button>` : ''}
@@ -726,7 +732,10 @@ function showResult(res) {
       else note = 'このゴーストからの報酬は今日はもう受け取りました';
     }
   }
-  SV.coins += coins; save(); updateHeader();
+  SV.coins += coins; earn(coins);
+  if (BT.mode === 'pve' && win) { track('pve'); if (BT.info.boss) track('boss'); }
+  if (BT.mode !== 'pve') track('ghost');
+  save(); updateHeader();
   win ? sfx.win() : sfx.lose();
   const why = { time: '時間切れ：残りHPの割合で判定', boss: 'ボスを倒した！', clear: '敵を全滅させた！', kill: '相手を倒した！', dead: 'やられてしまった…' }[res.why] || '';
   const btns = BT.mode === 'pve'
@@ -906,7 +915,7 @@ $('#potionBody').addEventListener('click', (e) => {
   const b = e.target.closest('[data-use]'); if (!b) return;
   const key = b.dataset.use, kind = key.slice(0, -1), tier = +key.slice(-1);
   if (!(SV.potions[key] > 0)) return;
-  SV.potions[key]--;
+  SV.potions[key]--; track('potion');
   const P = POTIONS[kind], dur = P.tiers[tier - 1].min * 60000, now = Date.now();
   const same = SV.buffs.find((x) => x.kind === kind && x.tier === tier && x.until > now);
   if (same) same.until += dur; else SV.buffs.push({ kind, tier, until: now + dur });
@@ -957,6 +966,101 @@ linkBody.addEventListener('click',e=>{
   if(data.detail) return openTitle(data.detail);
   if(data.preview) return previewTitle(TITLE[data.preview]);
   if(data.codeGo) return importLinkCode($('#link-code').value);
+});
+
+// ================= やり込み =================
+function earn(n) { if (!SV || !n) return; SV.earned = (SV.earned || 0) + n; track('coin', n); }
+function track(key, n = 1) {
+  if (!SV) return;
+  const d = dailyOf(SV, today());
+  d.p[key] = (d.p[key] || 0) + n;
+}
+function achCtx() {
+  const owned = TITLES.filter((t) => SV.inv[t.id]);
+  const st = owned.map((t) => starOf(SV.inv[t.id]));
+  return {
+    rolls: SV.rolls, owned: owned.length, ownedAtLeast: (tier) => owned.filter((t) => t.tier >= tier).length,
+    star5: st.filter((x) => x >= 5).length, star3: st.filter((x) => x >= 3).length,
+    coinsEarned: SV.earned || 0, pvpW: SV.pvp.w, linked: linkedSet().size, dailyDays: SV.dailyDays || 0,
+    pveCleared: AREAS.reduce((a, x) => a + Math.min(10, SV.pve[x.id] || 0), 0),
+    bossCleared: AREAS.filter((x) => (SV.pve[x.id] || 0) >= 10).length,
+  };
+}
+function claimable() {
+  const c = achCtx();
+  const a = ACHIEVEMENTS.filter((x) => !SV.ach[x.id] && x.v(c) >= x.goal).length;
+  const d = dailyOf(SV, today()), ms = missionsFor(d.day);
+  const m = ms.filter((x) => !d.got[x.id] && (d.p[x.key] || 0) >= x.goal).length + (!d.bonus && ms.every((x) => d.got[x.id]) ? 1 : 0);
+  return a + m;
+}
+function updateYBadge() {
+  const b = $('#tabs [data-go="yari"]'); if (!b || !SV) return;
+  const n = claimable();
+  b.classList.toggle('has-claim', n > 0); b.dataset.n = n > 9 ? '9+' : n;
+}
+let yariGroup = 'すべて';
+function renderYari() {
+  if (!SV) return;
+  const c = achCtx(), d = dailyOf(SV, today()), ms = missionsFor(d.day);
+  const bar = (v, g) => `<span class="ybar"><i style="width:${Math.min(100, (v / g) * 100)}%"></i></span>`;
+  const daily = ms.map((m) => {
+    const v = Math.min(m.goal, d.p[m.key] || 0), ok = v >= m.goal, got = d.got[m.id];
+    return `<li class="${got ? 'got' : ok ? 'ready' : ''}"><div><b>${esc(m.text)}</b>${bar(v, m.goal)}<small>${fmt(v)} / ${fmt(m.goal)}・🪙${fmt(m.coins)}</small></div>
+      ${got ? '<span class="ydone">受取済み</span>' : `<button class="btn small ${ok ? 'primary' : ''}" data-dm="${m.id}" ${ok ? '' : 'disabled'}>受け取る</button>`}</li>`;
+  }).join('');
+  const allGot = ms.every((m) => d.got[m.id]);
+  const groups = ['すべて', ...new Set(ACHIEVEMENTS.map((a) => a.group))];
+  const list = ACHIEVEMENTS.filter((a) => yariGroup === 'すべて' || a.group === yariGroup)
+    .filter((a, i, arr) => SV.ach[a.id] || !arr.slice(0, i).some((b) => b.id.replace(/\d+$/, '') === a.id.replace(/\d+$/, '') && !SV.ach[b.id])) // 段階は1つずつ見せる
+    .sort((a, b) => (!!SV.ach[a.id]) - (!!SV.ach[b.id]) || (b.v(c) >= b.goal) - (a.v(c) >= a.goal));
+  const done = ACHIEVEMENTS.filter((a) => SV.ach[a.id]).length;
+  $('#yariBody').innerHTML = `
+    <div class="panel ysum">
+      <div><small>勲章</small><b>🎖 ${fmt(SV.medals || 0)}</b></div>
+      <div><small>勲章の Luck</small><b>+${Math.round(medalLuck(SV) * 100)}%</b><small>（上限 +${MEDAL_CAP}%・ツリーとは別枠）</small></div>
+      <div><small>実績</small><b>${done} / ${ACHIEVEMENTS.length}</b></div>
+    </div>
+    <div class="panel">
+      <h3 class="yh">📅 今日のデイリーミッション</h3>
+      <ul class="ylist">${daily}</ul>
+      <div class="ybonus">${d.bonus ? '✅ 今日のコンプリートボーナス 受取済み' : `<span>3つ全部受け取ると 🪙${fmt(DAILY_BONUS)} と 🎖1</span><button class="btn small ${allGot ? 'primary' : ''}" data-dbonus ${allGot ? '' : 'disabled'}>ボーナス</button>`}</div>
+      <p class="note">毎日0時に入れ替わります。コンプリートした日数：${fmt(SV.dailyDays || 0)}日</p>
+    </div>
+    <div class="panel">
+      <h3 class="yh">🏆 実績</h3>
+      <p class="note">受け取るとコインと勲章🎖がもらえます。勲章1個につき Luck +1%。</p>
+      <div class="filters">${groups.map((g) => `<button data-yg="${g}" aria-pressed="${g === yariGroup}">${g}</button>`).join('')}</div>
+      <ul class="ylist">${list.map((a) => {
+        const v = a.v(c), ok = v >= a.goal, got = SV.ach[a.id];
+        return `<li class="${got ? 'got' : ok ? 'ready' : ''}"><div><b>${esc(a.name)}</b><small class="yd">${esc(a.desc)}</small>${got ? '' : bar(v, a.goal)}<small>${got ? '達成済み' : `${fmt(Math.min(v, a.goal))} / ${fmt(a.goal)}`}・🪙${fmt(a.coins)}・🎖1</small></div>
+          ${got ? '<span class="ydone">✓</span>' : `<button class="btn small ${ok ? 'primary' : ''}" data-ach="${a.id}" ${ok ? '' : 'disabled'}>受け取る</button>`}</li>`;
+      }).join('')}</ul>
+    </div>
+    <div class="panel">
+      <h3 class="yh">⭐ 称号の熟練度</h3>
+      <p class="note">同じ称号を引くほど★が上がります（所持 1・3・10・30・100・300 枚で ★0〜★5）。メインに装備した称号の★1つにつき、バトルの HP・攻撃・防御 +${STAR_BONUS * 100}%。</p>
+      <p class="note">★3以上：${fmt(c.star3)}種類　★5：${fmt(c.star5)}種類</p>
+    </div>`;
+}
+$('#yariBody').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b || !SV) return;
+  if (b.dataset.yg) { yariGroup = b.dataset.yg; return renderYari(); }
+  if (b.dataset.ach) {
+    const a = ACH[b.dataset.ach]; if (!a || SV.ach[a.id] || a.v(achCtx()) < a.goal) return;
+    SV.ach[a.id] = Date.now(); SV.medals = (SV.medals || 0) + 1; SV.coins += a.coins; earn(a.coins);
+    toast(`🏆 「${esc(a.name)}」達成！ 🪙+${fmt(a.coins)}・🎖+1`, '#ffcb3d');
+  } else if (b.dataset.dm) {
+    const d = dailyOf(SV, today()), m = missionsFor(d.day).find((x) => x.id === b.dataset.dm);
+    if (!m || d.got[m.id] || (d.p[m.key] || 0) < m.goal) return;
+    d.got[m.id] = true; SV.coins += m.coins; earn(m.coins);
+    toast(`📅 ${esc(m.text)} 🪙+${fmt(m.coins)}`, '#7ee08a');
+  } else if (b.hasAttribute('data-dbonus')) {
+    const d = dailyOf(SV, today());
+    if (d.bonus || !missionsFor(d.day).every((x) => d.got[x.id])) return;
+    d.bonus = true; SV.dailyDays = (SV.dailyDays || 0) + 1; SV.medals = (SV.medals || 0) + 1; SV.coins += DAILY_BONUS; earn(DAILY_BONUS);
+    toast(`📅 デイリーコンプリート！ 🪙+${fmt(DAILY_BONUS)}・🎖+1`, '#ffcb3d');
+  } else return;
+  sfx.potion(); save(); updateHeader(); renderYari();
 });
 
 // ================= 設定 =================

@@ -1,7 +1,7 @@
 // 3Dアクションバトルの見た目と操作（Three.js）
 import * as THREE from '../../vendor/three.module.min.js';
 import { createArt, dressUnit } from './art.js?v=1.3.0';
-import { icon, scatter } from '../astral.js?v=1.3.0-2';
+import { icon, scatter } from '../astral.js?v=1.4.0';
 import { SKILL_TYPES, TITLES, TITLE } from '../data.js?v=1.3.0';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

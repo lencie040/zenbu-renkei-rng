@@ -10,9 +10,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
-<link rel="stylesheet" href="css/style.css?v=1.3.0-4">
-<link rel="stylesheet" href="css/astral.css?v=1.3.0-4">
-<link rel="stylesheet" href="css/festival.css?v=1.3.0-4">
+<link rel="stylesheet" href="css/style.css?v=1.4.0">
+<link rel="stylesheet" href="css/astral.css?v=1.4.0">
+<link rel="stylesheet" href="css/festival.css?v=1.4.0">
 </head>
 <body>
 <div id="sky" aria-hidden="true"><img id="paint" alt=""><div class="comet"></div></div>
@@ -106,6 +106,14 @@
       <div id="potionBody"></div>
     </section>
 
+    <section class="tab" id="tab-yari" data-tab="yari" hidden>
+      <div class="tab-head">
+        <h2>やり込み</h2>
+        <p class="sub">実績・デイリーミッション・称号の熟練度</p>
+      </div>
+      <div id="yariBody"></div>
+    </section>
+
     <section class="tab" id="tab-link" data-tab="link" hidden>
       <div class="tab-head">
         <h2>連携</h2>
@@ -127,6 +135,7 @@
     <button data-go="tree"><i>🌳</i><span>ツリー</span></button>
     <button data-go="battle"><i>⚔️</i><span>バトル</span></button>
     <button data-go="potion"><i>🧪</i><span>ポーション</span></button>
+    <button data-go="yari"><i>🏆</i><span>やり込み</span></button>
     <button data-go="link"><i>🔗</i><span>連携</span></button>
     <button data-go="settings"><i>⚙️</i><span>設定</span></button>
   </nav>
@@ -138,6 +147,6 @@
 <dialog id="modal"><div id="modalBody"></div></dialog>
 
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="js/main.js?v=1.3.0-5"></script>
+<script type="module" src="js/main.js?v=1.4.0"></script>
 </body>
 </html>
