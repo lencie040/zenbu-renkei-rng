@@ -1,9 +1,9 @@
 // 箱庭マップ。広場（ハブ）・各エリアの3マップ（草むら→奥地→ボスの間）・闘技場。
 // 座標は x（左右）と z（手前が＋）。w, d はマップの半分の幅・奥行き。
 // ポータルはマップの端に置き、to のマップの at ポータルの前に出る。
-import { AREAS } from '../data.js?v=1.12.0';
+import { AREAS } from '../data.js?v=1.13.0';
 
-export const HUB = 'hub', ARENA = 'arena';
+export const HUB = 'hub', ARENA = 'arena', TOWER = 'tower';
 export const MAPS = {};
 const portal = (id, side, along, to, at) => ({ id, side, along, to, at });
 
@@ -50,8 +50,14 @@ MAPS[HUB] = {
   id: HUB, area: 'grass', kind: 'hub', name: '全部連携の広場', w: 26, d: 20, seed: 99,
   portals: [
     ...AREAS.map((A, i) => portal(A.id, i < 4 ? 'n' : 'e', i < 4 ? -0.72 + i * 0.48 : -0.72 + (i - 4) * 0.36, A.id + '-1', 's')),
-    portal('arena', 'w', 0, ARENA, 'hub'),
+    portal('arena', 'w', -0.35, ARENA, 'hub'),
+    portal('tower', 'w', 0.35, TOWER, 'hub'),
   ],
+};
+// 挑戦の塔：階を登るほど敵が強くなる。ひとりで挑む（マルチなし）
+MAPS[TOWER] = {
+  id: TOWER, area: 'void', kind: 'tower', name: '挑戦の塔', w: 20, d: 20, seed: 55,
+  portals: [portal('hub', 's', 0, HUB, 'tower')],
 };
 // 闘技場：プレイヤー同士で戦える唯一の場所
 MAPS[ARENA] = {

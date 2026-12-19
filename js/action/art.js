@@ -1,8 +1,8 @@
 // 立体モデルとステージ。テクスチャは開戦時に一度だけ作り、同じ形の背景物は一括で描画する。
 import * as T from '../../vendor/three.module.min.js';
-import { ARENA_R } from './sim.js?v=1.12.0';
+import { ARENA_R } from './sim.js?v=1.13.0';
 
-import { landscape, gateSurface } from './garden.js?v=1.12.0';
+import { landscape, gateSurface } from './garden.js?v=1.13.0';
 
 const TAU = Math.PI*2;
 const palettes = {
@@ -368,7 +368,7 @@ function createField(scene,F,keep,reduced){
     for(let i=0;i<12;i++){const a=i*TAU/12,r=Math.min(w,d)-1;add('box',deep,Math.sin(a)*r,1.8,Math.cos(a)*r,.9,3.6,.9,a);add('gem',light,Math.sin(a)*r,4.1,Math.cos(a)*r,.35,.6,.35,a,true);}
     const ring=new T.Mesh(keep(new T.RingGeometry(Math.min(w,d)-1.9,Math.min(w,d)-1.6,96)),keep(new T.MeshBasicMaterial({color:gold,side:T.DoubleSide})));ring.rotation.x=-Math.PI/2;ring.position.y=.05;scene.add(ring);
   }
-  if(map.kind==='boss'){
+  if(map.kind==='boss'||map.kind==='tower'){
     const ring=new T.Mesh(keep(new T.RingGeometry(7.6,8,80)),keep(new T.MeshBasicMaterial({color:light,transparent:true,opacity:.6,side:T.DoubleSide})));ring.rotation.x=-Math.PI/2;ring.position.y=.05;scene.add(ring);
   }
   for(const {shape,lit,list} of batches.values()){

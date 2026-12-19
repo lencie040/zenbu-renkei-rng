@@ -1,6 +1,6 @@
 // やり込み要素：実績（勲章）・称号の熟練度・デイリーミッション
 // 画面は main.js。ここはデータと計算だけ。
-import { AREAS, TITLES, TREE } from './data.js?v=1.12.0';
+import { AREAS, TITLES, TREE } from './data.js?v=1.13.0';
 const c0 = (area) => TITLES.filter((t) => t.area === area).length; // エリア限定の称号の数
 
 // ---- 称号の熟練度（同じ称号を引いた回数で★が上がる） ----
@@ -35,6 +35,7 @@ export const ACHIEVEMENTS = [
   ...steps('pvp', 'バトル', '対戦の覇者', 'PvP で {n} 勝する', (c) => c.pvpW, [1, 10, 50], (g, i) => 300 * 4 ** i),
   ...steps('link', '連携', '全部連携', '連携称号を {n} 種類ロールに追加する', (c) => c.linked, [1, 10, 30, 60, 90], (g, i) => 150 * 3 ** i),
   ...steps('daily', '毎日', '皆勤賞', 'デイリーミッションを {n} 日コンプリート', (c) => c.dailyDays, [1, 7, 30, 100], (g, i) => 200 * 3 ** i),
+  ...steps('tower', 'バトル', '塔の踏破者', '挑戦の塔で {n} 階を突破する', (c) => c.towerBest, [5, 10, 20, 30, 50, 75, 100], (g, i) => 300 * 4 ** Math.min(i, 5) * (1 + Math.max(0, i - 5))),
   ...steps('kill', 'バトル', '魔物退治', '冒険で敵を累計 {n} 体倒す', (c) => c.kills, [100, 1000, 5000, 20000, 100000], (g, i) => 150 * 4 ** i),
   ...steps('potu', 'コイン', '薬の常連', 'ポーションを累計 {n} 個使う', (c) => c.potUsed, [10, 50, 200, 1000], (g, i) => 120 * 4 ** i),
   ...steps('tree', 'ロール', '大樹を育てる', 'スキルツリーのノードを {n} 個取る', (c) => c.nodes, [10, 25, 40, TREE.length], (g, i) => 300 * 4 ** i),
@@ -56,6 +57,7 @@ export const MISSIONS = [
   { id: 'ghost1', key: 'ghost', goal: 1, text: 'ゴーストか PvP で1回戦う', coins: 100 },
   { id: 'potion1', key: 'potion', goal: 1, text: 'ポーションを1つ使う', coins: 70 },
   { id: 'coin500', key: 'coin', goal: 500, text: 'コインを500枚稼ぐ', coins: 100 },
+  { id: 'tower5', key: 'tower', goal: 5, text: '挑戦の塔で5階ぶん突破する', coins: 150 },
 ];
 export const DAILY_BONUS = 300; // 3つ全部達成したときの追加コイン
 function hash(s) { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h; }
@@ -84,6 +86,7 @@ export const WEEKLY = [
   { id: 'wcoin', key: 'coin', goal: 50000, text: 'コインを50,000枚稼ぐ', coins: 3000 },
   { id: 'wghost', key: 'ghost', goal: 5, text: 'ゴーストか PvP で5回戦う', coins: 2000 },
   { id: 'wdaily', key: 'dailyc', goal: 4, text: 'デイリーを4日コンプリートする', coins: 3000 },
+  { id: 'wtower', key: 'tower', goal: 40, text: '挑戦の塔で合計40階ぶん突破する', coins: 3000 },
 ];
 export const WEEKLY_BONUS = 8000; // 3つ全部で追加コイン＋勲章2＋幸運の一投 II
 export const WEEKLY_POTION = 'once2';

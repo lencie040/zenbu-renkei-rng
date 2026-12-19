@@ -2,21 +2,21 @@
 import {
   USERS, RARITY, TITLES, TITLE, GAMES, GAME, AREAS, AREA, TREE, NODE, POTIONS, ROMAN,
   SKILL_TYPES, PASSIVES, SHAPES, titleStats, dupCoins, BASE_ROLL_TIME, skillParams,
-} from './data.js?v=1.12.0';
+} from './data.js?v=1.13.0';
 import { refreshLevels } from './achievements.js';
 import { journal } from './journal.js';
 import { medal } from './festival.js';
-import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.12.0';
-import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.12.0';
-import { FieldNet } from './field/net.js?v=1.12.0';
-import { MAPS, HUB, ARENA, portalPos, arrivePos } from './field/maps.js?v=1.12.0';
+import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.13.0';
+import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.13.0';
+import { FieldNet } from './field/net.js?v=1.13.0';
+import { MAPS, HUB, ARENA, TOWER, portalPos, arrivePos } from './field/maps.js?v=1.13.0';
 import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS,
-  weekOf, weeklyFor, weeklyOf, WEEKLY_BONUS, WEEKLY_POTION, LOGIN, BEASTS, BEAST_AT, BOSS_AT, BEAST_RANK, BEAST_COIN, BEAST_STAT, BEAST_MAX, beastStar, beastStars, beastPrize } from './yarikomi.js?v=1.12.0';
+  weekOf, weeklyFor, weeklyOf, WEEKLY_BONUS, WEEKLY_POTION, LOGIN, BEASTS, BEAST_AT, BOSS_AT, BEAST_RANK, BEAST_COIN, BEAST_STAT, BEAST_MAX, beastStar, beastStars, beastPrize } from './yarikomi.js?v=1.13.0';
 
-import { crest, scatter, initArt, icon } from './astral.js?v=1.12.0';
-import { sealCanvas } from './seal.js?v=1.12.0';
+import { crest, scatter, initArt, icon } from './astral.js?v=1.13.0';
+import { sealCanvas } from './seal.js?v=1.13.0';
 initArt();
-const VERSION = '1.12.0';
+const VERSION = '1.13.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -802,9 +802,9 @@ const CID = Math.random().toString(36).slice(2, 10);
 const PVP_DMG = 0.1; // 対人戦は長めに遊べるよう与ダメージを下げる
 const worldRoot = $('#arena');
 let FMOD = null, FW = null, entering = null, AVATAR = null, lockToastT = 0;
-const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.12.0'), import('./action/sim.js?v=1.12.0')])
+const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.13.0'), import('./action/sim.js?v=1.13.0')])
   .then(([v, s]) => ({ ...v, ...s })).catch((e) => { FMOD = null; throw e; }));
-const mapOpen = (id) => { const m = MAPS[id]; return !!m && (m.kind === 'hub' || m.kind === 'arena' || areaOpen(m.area)); };
+const mapOpen = (id) => { const m = MAPS[id]; return !!m && (m.kind === 'hub' || m.kind === 'arena' || m.kind === 'tower' || areaOpen(m.area)); };
 const multiOn = () => SV.settings.multi !== false;
 const avatarKey = (u) => 'zrng:avatar:' + u;
 function loadAvatar() { try { AVATAR = localStorage.getItem(avatarKey(USER)) || null; } catch { AVATAR = null; } }
@@ -819,22 +819,22 @@ async function enterMap(id, at, pos) {
   if (entering !== ticket || !SV || PAUSED) return;
   entering = null;
   leaveMap();
-  const map = MAPS[id], arena = map.kind === 'arena';
-  SV.map = id;
+  const map = MAPS[id], arena = map.kind === 'arena', tower = map.kind === 'tower';
+  SV.map = tower ? HUB : id; // 塔は毎回1階から。開き直したら広場に戻る
   if (map.kind === 'field' || map.kind === 'boss') SV.area = map.area;
   if (!areaOpen(SV.area)) SV.area = 'grass';
   applyTheme(); save(); updateHeader();
   const p = pos || arrivePos(map, at);
-  const w = new M.World({ bounds: { w: map.w, d: map.d }, pvp: arena, pvpMul: PVP_DMG, cid: CID, net: multiOn() ? { send: (m) => FW?.net?.send(m) } : null });
+  const w = new M.World({ bounds: { w: map.w, d: map.d }, pvp: arena, pvpMul: PVP_DMG, cid: CID, net: multiOn() && !tower ? { send: (m) => FW?.net?.send(m) } : null });
   if (arena) w.mode = 'pvp';
   const f = myFighter();
   const me = M.makeUnit(f, { id: CID + ':me', owner: CID, team: arena ? CID : 0, isMe: true, ctl: 'input', x: p.x, z: p.z, face: p.face ?? Math.PI, avatar: AVATAR });
   w.add(me);
-  FW = { M, map, world: w, host: !multiOn(), peers: new Map(), spawnT: 0, bossT: 2, deadT: 0, n: 0, net: null, online: false, ghost: null };
+  FW = { M, map, world: w, host: !multiOn() || tower, peers: new Map(), spawnT: 0, bossT: 2, deadT: 0, n: 0, net: null, online: false, ghost: null, tower: tower ? { floor: 0, t: 2, cleared: true, over: false } : null };
   w.spawner = fieldTick;
   const portals = map.portals.map((q) => {
     const to = MAPS[q.to];
-    return { ...q, pos: portalPos(map, q), label: to.name, sub: to.kind === 'hub' ? '広場' : to.kind === 'arena' ? 'PvP' : AREA[to.area].name, color: AREA[to.area].accent, locked: !mapOpen(q.to) };
+    return { ...q, pos: portalPos(map, q), label: to.name, sub: to.kind === 'hub' ? '広場' : to.kind === 'arena' ? 'PvP' : to.kind === 'tower' ? `最高 ${SV.tower?.best || 0}階` : AREA[to.area].name, color: AREA[to.area].accent, locked: !mapOpen(q.to) };
   });
   FW.view = M.openArena(worldRoot, {
     world: w, mode: arena ? 'pvp' : 'field', area: AREA[map.area], field: { map, portals },
@@ -842,8 +842,9 @@ async function enterMap(id, at, pos) {
     auto: !arena && !!SV.settings.autoBattle, onAuto: (v) => { SV.settings.autoBattle = v; save(); },
     onPortal, onEvent: onFieldEvent, sfx, info: fieldInfo,
   });
-  if (multiOn()) startNet(map.id);
+  if (multiOn() && !tower) startNet(map.id);
   else fillFoes();
+  if (tower) setTimeout(() => FW?.tower && FW.view.banner('🗼 挑戦の塔　敵を全部倒すと次の階へ', 'boss'), 300);
   if (currentTab === 'battle') renderAdventure();
 }
 function leaveMap() {
@@ -856,6 +857,7 @@ function fieldInfo() {
   if (!FW) return '';
   const A = AREA[FW.map.area];
   const who = !multiOn() ? 'ソロ' : FW.online ? `👥 ${FW.peers.size + 1}人` : '📡 接続中…';
+  if (FW.tower) return `🗼 ${FW.tower.floor}階・最高 ${SV.tower?.best || 0}階・ソロ`;
   return `${FW.map.kind === 'hub' || FW.map.kind === 'arena' ? '' : esc(A.name) + '・'}${who}`;
 }
 function onPortal(p) {
@@ -888,6 +890,7 @@ function fieldTick(w, dt) {
       w.revive(me, p.x, p.z);
     }
   }
+  if (FW.tower) return towerTick(w, dt);
   if (!FW.host || !map.foes) return;
   if (map.foes.boss) {
     FW.bossT -= dt;
@@ -976,6 +979,7 @@ function onFieldEvent(e) {
       }, 700);
       return;
     }
+    if (FW.tower) return towerOver(w);
     FW.deadT = 4;
     FW.view.banner('やられた…　4秒後に復活', 'dead');
     sfx.lose();
@@ -984,7 +988,7 @@ function onFieldEvent(e) {
     else if (FW.map.kind === 'arena' && k && k.kind === 'hero') { SV.pvp.l++; track('ghost'); save(); }
     return;
   }
-  if (u.team === 1) return foeReward(u);
+  if (u.team === 1) return FW.tower ? towerKill(u) : foeReward(u);
   if (u.kind === 'hero' && e.by === w.me.id) {
     if (u.local) return ghostReward(u);
     const coins = Math.max(20, Math.round(fighterPower(u.f) / 5));
@@ -1029,6 +1033,68 @@ function beastKill(name, A, boss) {
   SV.coins += prize; earn(prize);
   if (FW) refreshMe();
   return after === 1 ? `📖 討伐図鑑に「${esc(name)}」を登録！ 🪙+${fmt(prize)}` : `📖 「${esc(name)}」が ${BEAST_RANK[after]} に！ 🪙+${fmt(prize)}`;
+}
+
+// --- 挑戦の塔 ---
+// 敵の群れを全部倒すと次の階。10階ごとにボス。倒れたらそこで終わり（最高記録は残る）
+const towerM = (F) => 0.8 * Math.pow(1.13, F - 1);
+function towerTick(w, dt) {
+  const T = FW.tower;
+  if (T.over || w.units.some((u) => u.team === 1 && u.alive)) return;
+  if (!T.cleared) { T.cleared = true; T.t = 2.5; towerClear(T.floor); }
+  T.t -= dt;
+  if (T.t > 0) return;
+  T.floor++; T.cleared = false;
+  towerWave(T.floor);
+}
+function towerWave(F) {
+  const { M, world: w } = FW, m = towerM(F), boss = F % 10 === 0;
+  const A = AREAS[Math.min(AREAS.length - 1, Math.floor((F - 1) / 6))];
+  const n = boss ? 1 : Math.min(8, 3 + Math.floor(F / 4));
+  for (let i = 0; i < n; i++) {
+    const [name, sh, sk] = boss ? A.bossE : A.enemies[Math.floor(Math.random() * A.enemies.length)];
+    const f = enemyFighter(name, sh, sk, m, boss), a = (i / n) * Math.PI * 2 + Math.random(), r = boss ? 4 : 6 + Math.random() * 6;
+    const u = M.enemyUnit(f, sh, { x: Math.sin(a) * r, z: -Math.abs(Math.cos(a) * r) * 0.6 - 2, hpMul: boss ? 6 : 1.6, boss, id: CID + ':e' + (FW.n++), owner: CID });
+    u.m = m;
+    w.add(u);
+  }
+  FW.view.banner(boss ? `🗼 ${F}階　ボス「${A.bossE[0]}」！` : `🗼 ${F}階`, 'boss');
+}
+function towerClear(F) {
+  if (!F) return;
+  const m = towerM(F), T = SV.tower || (SV.tower = { best: 0, runs: 0, floors: 0 });
+  let coins = Math.round(6 * Math.pow(m, 1.5) * (F % 10 === 0 ? 5 : 1) * (1 + treeSum('killCoin')));
+  let extra = '';
+  T.floors = (T.floors || 0) + 1;
+  if (F > (T.best || 0)) {
+    T.best = F; coins += Math.round(40 * Math.pow(m, 1.4)); extra = '　🏅最高記録！';
+    if (F % 10 === 0) {
+      const key = F >= 50 ? 'once3' : F >= 30 ? 'once2' : 'once1';
+      SV.medals = (SV.medals || 0) + 1; SV.potions[key] = (SV.potions[key] || 0) + 1;
+      extra += `　🎖+1・${potName(key)}`;
+    }
+  }
+  SV.coins += coins; earn(coins); track('tower');
+  toast(`🗼 ${F}階 突破！ 🪙+${fmt(coins)}${extra}`, '#d1a3ff');
+  sfx.win(); save(); updateHeader();
+}
+function towerKill(u) {
+  const F = FW.tower.floor, m = u.m || 1;
+  const coins = Math.max(1, Math.round(1.5 * Math.pow(m, 1.5) * (1 + treeSum('killCoin') + beastStars(SV) * BEAST_COIN)));
+  SV.kills.tower = (SV.kills.tower || 0) + 1;
+  SV.coins += coins; earn(coins); track('pve');
+  FW.view.float?.(u, `+${fmt(coins)}🪙`, 'coin');
+  const pot = dropPotion(u.boss ? 0.6 : 0.03, Math.floor(F / 10));
+  if (pot) toast(`${potionLabel(pot)} を手に入れた！`, POTIONS[pot.kind].color);
+  save(); updateHeader();
+}
+function towerOver(w) {
+  const T = FW.tower, S = SV.tower || (SV.tower = { best: 0, runs: 0, floors: 0 });
+  T.over = true; FW.deadT = 1e9; S.runs = (S.runs || 0) + 1;
+  const done = Math.max(0, T.floor - 1);
+  FW.view.banner(`🗼 ${T.floor}階で力尽きた…（${done}階まで突破・最高 ${S.best || 0}階）`, 'dead');
+  sfx.lose(); save();
+  setTimeout(() => { if (FW && FW.world === w) enterMap(HUB, 'tower'); }, 3500);
 }
 
 // --- マルチプレイ ---
@@ -1142,7 +1208,7 @@ function renderAdventure() {
   $('#battleBody').innerHTML = `
     <div class="panel">
       <div class="row" style="justify-content:space-between"><h3>📍 ${esc(map.name)}</h3><span class="note">${fieldInfo()}</span></div>
-      <p class="note">${map.kind === 'hub' ? '各エリアへのポータルと闘技場がある広場です。' : map.kind === 'arena' ? 'プレイヤー同士で戦える闘技場です。倒すとコインがもらえます。' : map.kind === 'boss' ? 'エリアのボスが現れるマップです。仲間と協力して倒そう。' : '敵を倒すとコインと、たまにポーションが手に入ります。'}
+      <p class="note">${map.kind === 'hub' ? '各エリアへのポータルと、闘技場・挑戦の塔がある広場です。' : map.kind === 'tower' ? `ひとりで挑む塔です。敵の群れを全部倒すと次の階へ。10階ごとにボス。倒れたらそこまでで、最高記録（今は ${SV.tower?.best || 0}階）を更新するとボーナス。` : map.kind === 'arena' ? 'プレイヤー同士で戦える闘技場です。倒すとコインがもらえます。' : map.kind === 'boss' ? 'エリアのボスが現れるマップです。仲間と協力して倒そう。' : '敵を倒すとコインと、たまにポーションが手に入ります。'}
       ロールは今いるエリア（<b>${esc(AREA[SV.area].name)}</b>）の称号から出ます。</p>
       ${map.kind !== 'hub' ? '<div class="row" style="margin-top:8px"><button class="btn small" id="goHub">広場に戻る</button></div>' : ''}
       <p class="note" style="margin-top:6px">${multiOn() ? '同じマップにいる友だちとは自動で一緒に遊べます（設定でOFFにできます）。' : 'マルチプレイはOFFです（設定でONにできます）。'}</p>
@@ -1340,7 +1406,7 @@ function achCtx() {
     coinsEarned: SV.earned || 0, pvpW: SV.pvp.w, linked: linkedSet().size, dailyDays: SV.dailyDays || 0,
     pveCleared: AREAS.reduce((a, x) => a + Math.min(10, SV.pve[x.id] || 0), 0),
     bossCleared: AREAS.filter((x) => (SV.pve[x.id] || 0) >= 10).length,
-    kills: Object.values(SV.kills || {}).reduce((a, n) => a + n, 0), potUsed: SV.potUsed || 0,
+    kills: Object.values(SV.kills || {}).reduce((a, n) => a + n, 0), potUsed: SV.potUsed || 0, towerBest: SV.tower?.best || 0,
     nodes: TREE.filter((n) => SV.tree[n.id]).length, areaOwn: (id) => owned.filter((t) => t.area === id).length,
   };
 }
