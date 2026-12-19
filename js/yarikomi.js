@@ -1,6 +1,6 @@
 // やり込み要素：実績（勲章）・称号の熟練度・デイリーミッション
 // 画面は main.js。ここはデータと計算だけ。
-import { AREAS, TITLES, TREE } from './data.js?v=1.18.0';
+import { AREAS, TITLES, TREE } from './data.js?v=1.18.1';
 const c0 = (area) => TITLES.filter((t) => t.area === area).length; // エリア限定の称号の数
 
 // ---- 称号の熟練度（同じ称号を引いた回数で★が上がる） ----

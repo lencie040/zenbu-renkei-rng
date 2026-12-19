@@ -262,7 +262,7 @@ const RAW = [
   ['pp4', '夢追う星詠み', 10000000, 'atk', 'multi', '群星のパレード', { game:'petit', only:['Lencie'], cond:'夢追う群星のステッキ（完全体）を所持', accent:'#ffb5e6', pas:['crit',18], d:'完成したステッキをひと振り。小さな星たちが銀河を描く。' }],
   // 封印級（1/1億〜）。解放条件は seal に書く（いくつ以上満たせばよいか＋条件の一覧）
   ['sx1', '儚き天界の姫', 100000000, 'atk', 'hate', '魂のハテ', { game:'kasane', accent:'#ffc8ec', pas:['regen',8],
-    seal:{ need:2, of:[
+    seal:{ need:1, of:[
       { title:'pp4', label:'称号「夢追う星詠み」を入手' },
       { chart:'n:lencie - news::Oni', label:'重ね太鼓「フィレイシェーNEWS」（おに）を全良' },
       { chart:'u:yume_ak - 恋月星::Oni', label:'重ね太鼓「恋月星」（おに）を全良' },

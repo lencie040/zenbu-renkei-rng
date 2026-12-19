@@ -1,4 +1,4 @@
-import { paintSky } from './sky.js?v=1.18.0';
+import { paintSky } from './sky.js?v=1.18.1';
 
 const paths = {
   roll:'M12 1 15 9 23 12 15 15 12 23 9 15 1 12 9 9Z M4 2v4 M2 4h4 M20 18v4 M18 20h4',
