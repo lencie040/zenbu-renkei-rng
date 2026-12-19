@@ -2,21 +2,21 @@
 import {
   USERS, RARITY, TITLES, TITLE, GAMES, GAME, AREAS, AREA, TREE, NODE, POTIONS, ROMAN,
   SKILL_TYPES, PASSIVES, SHAPES, titleStats, dupCoins, BASE_ROLL_TIME, skillParams,
-} from './data.js?v=1.14.0';
+} from './data.js?v=1.15.0';
 import { refreshLevels } from './achievements.js';
 import { journal } from './journal.js';
 import { medal } from './festival.js';
-import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.14.0';
-import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.14.0';
-import { FieldNet } from './field/net.js?v=1.14.0';
-import { MAPS, HUB, ARENA, TOWER, portalPos, arrivePos } from './field/maps.js?v=1.14.0';
+import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.15.0';
+import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.15.0';
+import { FieldNet } from './field/net.js?v=1.15.0';
+import { MAPS, HUB, ARENA, TOWER, portalPos, arrivePos } from './field/maps.js?v=1.15.0';
 import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS,
-  weekOf, weeklyFor, weeklyOf, WEEKLY_BONUS, WEEKLY_POTION, LOGIN, BEASTS, BEAST_AT, BOSS_AT, BEAST_RANK, BEAST_COIN, BEAST_STAT, BEAST_MAX, beastStar, beastStars, beastPrize } from './yarikomi.js?v=1.14.0';
+  weekOf, weeklyFor, weeklyOf, WEEKLY_BONUS, WEEKLY_POTION, LOGIN, BEASTS, BEAST_AT, BOSS_AT, BEAST_RANK, BEAST_COIN, BEAST_STAT, BEAST_MAX, beastStar, beastStars, beastPrize, DAY_BONUS, dayBonus, GOLD_RATE, GOLD_PREFIX } from './yarikomi.js?v=1.15.0';
 
-import { crest, scatter, initArt, icon } from './astral.js?v=1.14.0';
-import { sealCanvas } from './seal.js?v=1.14.0';
+import { crest, scatter, initArt, icon } from './astral.js?v=1.15.0';
+import { sealCanvas } from './seal.js?v=1.15.0';
 initArt();
-const VERSION = '1.14.0';
+const VERSION = '1.15.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -89,7 +89,8 @@ const autoLuck = () => (autoOn ? treeSum('autoLuck') : 0);
 const medalL = () => Math.min(MEDAL_CAP + treeSum('medalCap'), SV.medals || 0) * 0.01; // 勲章の Luck（上限はツリーで上がる）
 const SMAX = () => (has('star6') ? 7 : 5); // 熟練度★の上限
 const beastMul = () => 1 + treeSum('beastMul');
-function luckBase() { return treeLuck() + medalL() + buffVal('luck') + autoLuck() + pityLuck(); }
+const dayB = (k) => dayBonus()[k] || 0; // 日替わりボーナス
+function luckBase() { return treeLuck() + medalL() + buffVal('luck') + autoLuck() + pityLuck() + dayB('luck'); }
 // その回だけ Luck を掛け算するもの（[表示, 倍率]）
 function luckMults(rollNo) {
   const m = [];
@@ -116,7 +117,7 @@ function rollTime() {
 function equipped() { return [SV.equip[0], has('sub') && !TITLE[SV.equip[1]]?.sealed ? SV.equip[1] : null].map((id) => TITLE[id]).filter(Boolean); }
 function coinMult() {
   const eq = equipped().reduce((s, t) => s + (t.passive && t.passive.type === 'coin' ? t.passive.v / 100 : 0), 0);
-  return (1 + treeSum('coin') + eq) * (buffVal('coin') || 1);
+  return (1 + treeSum('coin') + eq + dayB('coin')) * (buffVal('coin') || 1);
 }
 const areaOpen = (id) => id === 'grass' || TREE.some((n) => SV.tree[n.id] && n.fx && n.fx.area === id);
 const linkedSet = () => new Set(Object.values(SV.linked).flat());
@@ -351,7 +352,7 @@ function updateHeader() {
   $('#hLuck').textContent = Math.round(luck * 100) + '%';
   $('.chip.luck').classList.toggle('boosted', luck > treeLuck() + medalL() + 1e-9);
   const P100 = (v) => Math.round(v * 100) + '%';
-  $('.chip.luck').title = `Luck（ツリー ${P100(treeLuck())}${SV.medals ? ` ＋勲章 ${P100(medalL())}` : ''}${buffVal('luck') ? ` ＋ポーション ${P100(buffVal('luck'))}` : ''}${autoLuck() ? ` ＋オート ${P100(autoLuck())}` : ''}${pityLuck() ? ` ＋天井 ${P100(pityLuck())}` : ''}${luckMults(SV.rolls + 1).map(([t, x]) => `・次は${t} ×${x}`).join('')}）`;
+  $('.chip.luck').title = `Luck（ツリー ${P100(treeLuck())}${SV.medals ? ` ＋勲章 ${P100(medalL())}` : ''}${buffVal('luck') ? ` ＋ポーション ${P100(buffVal('luck'))}` : ''}${autoLuck() ? ` ＋オート ${P100(autoLuck())}` : ''}${pityLuck() ? ` ＋天井 ${P100(pityLuck())}` : ''}${dayB('luck') ? ` ＋${dayBonus().name} ${P100(dayB('luck'))}` : ''}${luckMults(SV.rolls + 1).map(([t, x]) => `・次は${t} ×${x}`).join('')}）`;
   $('#hRolls').textContent = fmt(SV.rolls);
   renderBuffs(); updateYBadge();
 }
@@ -805,7 +806,7 @@ const CID = Math.random().toString(36).slice(2, 10);
 const PVP_DMG = 0.1; // 対人戦は長めに遊べるよう与ダメージを下げる
 const worldRoot = $('#arena');
 let FMOD = null, FW = null, entering = null, AVATAR = null, lockToastT = 0;
-const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.14.0'), import('./action/sim.js?v=1.14.0')])
+const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.15.0'), import('./action/sim.js?v=1.15.0')])
   .then(([v, s]) => ({ ...v, ...s })).catch((e) => { FMOD = null; throw e; }));
 const mapOpen = (id) => { const m = MAPS[id]; return !!m && (m.kind === 'hub' || m.kind === 'arena' || m.kind === 'tower' || areaOpen(m.area)); };
 const multiOn = () => SV.settings.multi !== false;
@@ -930,8 +931,10 @@ function spawnFoe(boss) {
   } else {
     const [name, sh, sk] = A.enemies[F.idx[Math.floor(Math.random() * F.idx.length)]]; shape = sh;
     m = F.m[0] + (F.m[1] - F.m[0]) * Math.random();
-    f = enemyFighter(name, sh, sk, m, false);
-    o = { ...spot(), hpMul: 2.2 };
+    const gold = Math.random() < GOLD_RATE * (1 + dayB('gold')); // まれに黄金の敵（HP3倍・倒すとコイン15倍とポーション）
+    f = enemyFighter(gold ? GOLD_PREFIX + name : name, sh, sk, m, false);
+    o = { ...spot(), hpMul: gold ? 6.6 : 2.2 };
+    if (gold) setTimeout(() => FW?.view.banner(`✨ 黄金の${name}が現れた！`, 'boss'), 50);
   }
   const u = M.enemyUnit(f, shape, { ...o, id: CID + ':e' + (FW.n++), owner: CID });
   u.m = m;
@@ -1005,7 +1008,9 @@ function foeReward(u) {
   const A = AREA[FW.map.area], m = u.m || A.m0, idx = AREAS.indexOf(A);
   let coins = u.boss ? Math.round(8 * Math.pow(m, 1.6) * 2) : Math.max(1, Math.round(2.5 * Math.pow(m, 1.5)));
   SV.kills[A.id] = (SV.kills[A.id] || 0) + 1;
-  const bt = beastKill(u.name, A, !!u.boss);
+  const gold = !u.boss && u.name.startsWith(GOLD_PREFIX);
+  const bt = beastKill(gold ? u.name.slice(GOLD_PREFIX.length) : u.name, A, !!u.boss);
+  if (gold) { coins *= 15; SV.golden = (SV.golden || 0) + 1; }
   let note = '';
   if (u.boss) {
     if ((SV.pve[A.id] || 0) < 10) { SV.pve[A.id] = 10; coins *= 3; note = '初討伐ボーナス ×3！'; }
@@ -1013,12 +1018,13 @@ function foeReward(u) {
     if (u.owner === CID) FW.bossT = 45;
   } else SV.pve[A.id] = Math.max(SV.pve[A.id] || 0, Math.min(9, Math.floor(SV.kills[A.id] / 12)));
   track('pve');
-  coins = Math.round(coins * (1 + treeSum('killCoin') + beastStars(SV) * BEAST_COIN * beastMul()) * (u.boss && has('bossHunt') ? 2 : 1));
+  coins = Math.round(coins * (1 + treeSum('killCoin') + beastStars(SV) * BEAST_COIN * beastMul()) * (u.boss && has('bossHunt') ? 2 : 1) * (1 + dayB('kill')));
   SV.coins += coins; earn(coins);
   const bh = u.boss && has('bossHunt');
-  const pot = dropPotion(u.boss ? (bh ? 0.85 : 0.55) : 0.04, idx + (bh ? 2 : 0));
+  const pot = dropPotion(u.boss ? (bh ? 0.85 : 0.55) : gold ? 1 : 0.04, idx + (bh ? 2 : 0) + (gold ? 2 : 0));
   FW.view.float?.(u, `+${fmt(coins)}🪙`, 'coin');
-  if (u.boss) { toast(`👑 <b>${esc(u.name)}</b> を倒した！ 🪙+${fmt(coins)}${pot ? '　' + potionLabel(pot) : ''}${note ? '<br>' + note : ''}`, A.accent); sfx.win(); }
+  if (gold) toast(`<b>${esc(u.name)}</b> を倒した！ 🪙+${fmt(coins)}${pot ? '　' + potionLabel(pot) : ''}`, '#ffd76a');
+  else if (u.boss) { toast(`👑 <b>${esc(u.name)}</b> を倒した！ 🪙+${fmt(coins)}${pot ? '　' + potionLabel(pot) : ''}${note ? '<br>' + note : ''}`, A.accent); sfx.win(); }
   else if (pot) toast(`${potionLabel(pot)} を手に入れた！`, POTIONS[pot.kind].color);
   if (bt) toast(bt, '#9ef0ff');
   save(); updateHeader();
@@ -1066,7 +1072,7 @@ function towerWave(F) {
 function towerClear(F) {
   if (!F) return;
   const m = towerM(F), T = SV.tower || (SV.tower = { best: 0, runs: 0, floors: 0 });
-  let coins = Math.round(6 * Math.pow(m, 1.5) * (F % 10 === 0 ? 5 : 1) * (1 + treeSum('killCoin')) * (1 + treeSum('towerCoin')));
+  let coins = Math.round(6 * Math.pow(m, 1.5) * (F % 10 === 0 ? 5 : 1) * (1 + treeSum('killCoin')) * (1 + treeSum('towerCoin') + dayB('tower')));
   let extra = '';
   T.floors = (T.floors || 0) + 1;
   if (F > (T.best || 0)) {
@@ -1083,7 +1089,7 @@ function towerClear(F) {
 }
 function towerKill(u) {
   const F = FW.tower.floor, m = u.m || 1;
-  const coins = Math.max(1, Math.round(1.5 * Math.pow(m, 1.5) * (1 + treeSum('killCoin') + beastStars(SV) * BEAST_COIN * beastMul()) * (1 + treeSum('towerCoin'))));
+  const coins = Math.max(1, Math.round(1.5 * Math.pow(m, 1.5) * (1 + treeSum('killCoin') + beastStars(SV) * BEAST_COIN * beastMul()) * (1 + treeSum('towerCoin') + dayB('tower'))));
   SV.kills.tower = (SV.kills.tower || 0) + 1;
   SV.coins += coins; earn(coins); track('pve');
   FW.view.float?.(u, `+${fmt(coins)}🪙`, 'coin');
@@ -1182,7 +1188,7 @@ function cleanFighter(f) {
 function dropPotion(chance, bonusTier = 0) {
   const max = potionTierMax();
   const seer = has('potSeer');
-  if (!max || Math.random() > chance * (seer ? 1.5 : 1)) return null;
+  if (!max || Math.random() > chance * (seer ? 1.5 : 1) * (1 + dayB('pot'))) return null;
   if (seer) bonusTier += 1;
   const r = Math.random();
   let tier = 1;
@@ -1409,7 +1415,7 @@ function achCtx() {
     coinsEarned: SV.earned || 0, pvpW: SV.pvp.w, linked: linkedSet().size, dailyDays: SV.dailyDays || 0,
     pveCleared: AREAS.reduce((a, x) => a + Math.min(10, SV.pve[x.id] || 0), 0),
     bossCleared: AREAS.filter((x) => (SV.pve[x.id] || 0) >= 10).length,
-    kills: Object.values(SV.kills || {}).reduce((a, n) => a + n, 0), potUsed: SV.potUsed || 0, towerBest: SV.tower?.best || 0,
+    kills: Object.values(SV.kills || {}).reduce((a, n) => a + n, 0), potUsed: SV.potUsed || 0, towerBest: SV.tower?.best || 0, golden: SV.golden || 0,
     nodes: TREE.filter((n) => SV.tree[n.id]).length, areaOwn: (id) => owned.filter((t) => t.area === id).length,
   };
 }
@@ -1440,6 +1446,8 @@ function loginBonus() {
   if (r.medal) SV.medals = (SV.medals || 0) + r.medal;
   save(); updateHeader(); updateYBadge();
   const pot = r.pot ? '　' + potionLabel({ kind: r.pot.slice(0, -1), tier: +r.pot.slice(-1) }) : '';
+  const db = dayBonus();
+  setTimeout(() => toast(`${db.icon} 今日は<b>${db.name}</b>：${db.text}`, '#9ef0ff'), 2600);
   setTimeout(() => toast(`🎁 ログインボーナス ${n + 1}日目！ 🪙+${fmt(coins)}${pot}${r.medal ? '・🎖+1' : ''}`, '#ffcb3d'), 1200);
 }
 const potName = (key) => potionLabel({ kind: key.slice(0, -1), tier: +key.slice(-1) });
@@ -1480,6 +1488,11 @@ function renderYari() {
       <div><small>勲章</small><b>🎖 ${fmt(SV.medals || 0)}</b></div>
       <div><small>勲章の Luck</small><b>+${Math.round(medalL() * 100)}%</b><small>（上限 +${MEDAL_CAP + treeSum('medalCap')}%・ツリーとは別枠）</small></div>
       <div><small>実績</small><b>${done} / ${ACHIEVEMENTS.length}</b></div>
+    </div>
+    <div class="panel">
+      <h3 class="yh">${dayBonus().icon} 日替わりボーナス：${dayBonus().name}</h3>
+      <p class="note" style="margin:0 0 8px"><b>${dayBonus().text}</b>（今日0時〜24時）</p>
+      <div class="week-bonus">${DAY_BONUS.map((b, i) => `<span class="${i === new Date().getDay() ? 'now' : ''}"><b>${'日月火水木金土'[i]}</b>${b.icon}<small>${b.name}</small></span>`).join('')}</div>
     </div>
     <div class="panel">
       <h3 class="yh">📅 今日のデイリーミッション</h3>

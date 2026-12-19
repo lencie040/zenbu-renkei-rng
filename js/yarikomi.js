@@ -1,6 +1,6 @@
 // やり込み要素：実績（勲章）・称号の熟練度・デイリーミッション
 // 画面は main.js。ここはデータと計算だけ。
-import { AREAS, TITLES, TREE } from './data.js?v=1.14.0';
+import { AREAS, TITLES, TREE } from './data.js?v=1.15.0';
 const c0 = (area) => TITLES.filter((t) => t.area === area).length; // エリア限定の称号の数
 
 // ---- 称号の熟練度（同じ称号を引いた回数で★が上がる） ----
@@ -37,6 +37,7 @@ export const ACHIEVEMENTS = [
   ...steps('link', '連携', '全部連携', '連携称号を {n} 種類ロールに追加する', (c) => c.linked, [1, 10, 30, 60, 90], (g, i) => 150 * 3 ** i),
   ...steps('daily', '毎日', '皆勤賞', 'デイリーミッションを {n} 日コンプリート', (c) => c.dailyDays, [1, 7, 30, 100], (g, i) => 200 * 3 ** i),
   ...steps('tower', 'バトル', '塔の踏破者', '挑戦の塔で {n} 階を突破する', (c) => c.towerBest, [5, 10, 20, 30, 50, 75, 100], (g, i) => 300 * 4 ** Math.min(i, 5) * (1 + Math.max(0, i - 5))),
+  ...steps('gold', 'バトル', '黄金ハンター', '黄金の敵を {n} 体倒す', (c) => c.golden, [1, 10, 50, 200], (g, i) => 500 * 4 ** i),
   ...steps('kill', 'バトル', '魔物退治', '冒険で敵を累計 {n} 体倒す', (c) => c.kills, [100, 1000, 5000, 20000, 100000], (g, i) => 150 * 4 ** i),
   ...steps('potu', 'コイン', '薬の常連', 'ポーションを累計 {n} 個使う', (c) => c.potUsed, [10, 50, 200, 1000], (g, i) => 120 * 4 ** i),
   ...steps('tree', 'ロール', '大樹を育てる', 'スキルツリーのノードを {n} 個取る', (c) => c.nodes, [10, 25, 40, TREE.length], (g, i) => 300 * 4 ** i),
@@ -133,3 +134,18 @@ export const beastStars = (sv) => BEASTS.reduce((s, b) => s + beastStar(sv.beast
 export const BEAST_MAX = BEASTS.length * 4;
 // ★が上がったときのごほうび（その敵がいるエリアの強さで増える）
 export const beastPrize = (A, boss, star) => Math.round(2.5 * Math.pow(A.m1, 1.5) * [5, 20, 60, 200][star - 1] * (boss ? 3 : 1));
+
+// ---- 日替わりボーナス（曜日で変わる。全員同じ） ----
+// coin: ロールのコイン / luck: Luck（足し算） / kill: 敵のコイン / pot: ポーションが出る確率 / tower: 塔のコイン / gold: 黄金の敵の出やすさ
+export const DAY_BONUS = [
+  { icon: '☀️', name: 'のんびりの日', text: 'ロールのコイン +25%・Luck +10%', coin: 0.25, luck: 0.1 },
+  { icon: '🪙', name: 'コインの日', text: 'ロールのコイン +50%', coin: 0.5 },
+  { icon: '⚔️', name: '狩りの日', text: '冒険で敵から得るコイン ×2', kill: 1 },
+  { icon: '🧪', name: 'ポーションの日', text: 'ポーションが出る確率 ×2', pot: 1 },
+  { icon: '🗼', name: '塔の日', text: '挑戦の塔のコイン ×2', tower: 1 },
+  { icon: '🍀', name: '幸運の日', text: 'Luck +25%', luck: 0.25 },
+  { icon: '✨', name: '黄金の日', text: '黄金の敵が3倍出やすい・ロールのコイン +25%', gold: 2, coin: 0.25 },
+];
+export const dayBonus = (date = new Date()) => DAY_BONUS[date.getDay()];
+export const GOLD_RATE = 0.015; // 黄金の敵が出る確率（通常の敵1体ごと）
+export const GOLD_PREFIX = '✨黄金の';

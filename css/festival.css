@@ -212,3 +212,11 @@ details.beast li small {grid-column:1/-1;color:var(--muted,#9aa3c7);font-size:.7
 details.beast li.unknown span:first-child {color:var(--muted,#9aa3c7)}
 details.beast .bst {color:var(--gold,#ffcb3d);letter-spacing:1px}
 @media (max-width:520px){.login-days{grid-template-columns:repeat(4,1fr)}}
+
+/* v1.15 日替わりボーナス */
+.week-bonus {display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.week-bonus span {display:grid;justify-items:center;gap:2px;padding:6px 2px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);font-size:1rem}
+.week-bonus b {font-size:.75rem;color:var(--muted,#9aa3c7)}
+.week-bonus small {font-size:.62rem;color:var(--muted,#9aa3c7);text-align:center;line-height:1.2}
+.week-bonus .now {border-color:#9ef0ff;box-shadow:0 0 10px #9ef0ff44}
+.week-bonus .now b,.week-bonus .now small {color:#dff9ff}
