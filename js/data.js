@@ -390,6 +390,16 @@ const RAW = [
   ['z09', '雲を踏む者', 5000, 'spd', 'multi', '雲渡り', { area: 'apex' }],
   ['z10', '黄金の獅子', 150000, 'atk', 'rage', '獅子吼', { area: 'apex', pas: ['atk', 10] }],
   ['z11', '天上の楽団', 3000000, 'bal', 'heal', '天上の調べ', { area: 'apex', pas: ['regen', 6] }],
+  ['m01', 'まどろみ', 80, 'bal', 'heal', 'うたた寝', { area: 'dream', d: 'ここは、眠る前のいちばん気持ちいい時間。' }],
+  ['m02', '夢見る旅人', 1500, 'spd', 'multi', '夢渡り', { area: 'dream' }],
+  ['m03', '羊を数える者', 6000, 'tank', 'stun', '九百九十九匹目', { area: 'dream', d: 'あと一匹で、眠れる気がする。' }],
+  ['m04', '白昼夢の住人', 40000, 'bal', 'gamble', '白昼夢', { area: 'dream', pas: ['coin', 8] }],
+  ['m05', '明晰夢の使い手', 250000, 'atk', 'pierce', '夢の書き換え', { area: 'dream', pas: ['crit', 12], d: '夢だと気づいた瞬間、なんでもできる。' }],
+  ['m06', '悪夢を祓う者', 1200000, 'atk', 'execute', '夢祓い', { area: 'dream', pas: ['atk', 16] }],
+  ['m07', '走馬灯の記録者', 5000000, 'bal', 'drain', '走馬灯', { area: 'dream', pas: ['regen', 7], d: 'これまでの冒険が、ぜんぶ一瞬で流れていく。' }],
+  ['m08', '夢幻の旅人', 16000000, 'spd', 'multi', '幻想の足音', { area: 'dream', pas: ['spd', 18] }],
+  ['m09', 'ソムニアの寵愛', 45000000, 'tank', 'guard', '眠りの帳', { area: 'dream', pas: ['def', 28], d: '夢幻の主に、いちばん愛された者。' }],
+  ['m10', '夢と現の境界', 80000000, 'bal', 'weaken', '境界の揺らぎ', { area: 'dream', pas: ['crit', 18], d: 'どちらが夢で、どちらが現か。もう誰にも分からない。' }],
   ['z12', '全界の王冠', 50000000, 'tank', 'guard', '王の守り', { area: 'apex', pas: ['def', 30], d: '全界の王・オムニスが、かつて被っていた冠。' }],
   // 連携（ローカルのゲーム）
   ['kt15', '擦り切れた撥', 100000, 'bal', 'multi', '連打', { game: 'kasane', cond: '500回演奏する' }],
@@ -529,9 +539,16 @@ export const AREAS = [
   {
     id: 'apex', name: '全界の頂', short: '頂', m0: 38, m1: 58, boss: 80,
     sky: ['#1a1408', '#4a3a14', '#c8a040'], accent: '#fff1b8',
-    desc: 'すべての世界線を見下ろす最終地点。最強の称号が眠る。',
+    desc: 'すべての世界線を見下ろす場所。最強の称号が眠る。',
     enemies: [['頂の守り手', 'tank', 'guard'], ['雲上の天使', 'spd', 'heal'], ['金色の獅子', 'atk', 'rage'], ['光の矢', 'spd', 'pierce'], ['審判の天秤', 'bal', 'counter'], ['全界の影', 'bal', 'drain'], ['黄金の竜', 'atk', 'burn'], ['天空の戦乙女', 'spd', 'execute'], ['頂の幻影', 'bal', 'gamble']],
     bossE: ['全界の王・オムニス', 'atk', 'gamble'],
+  },
+  {
+    id: 'dream', name: '夢幻の彼方', short: '夢幻', m0: 58, m1: 85, boss: 120,
+    sky: ['#120a24', '#2a1a4a', '#7a5ab0'], accent: '#b8f0ff',
+    desc: '全界の頂の、さらに先。夢と現のあいだにある、最後の場所。',
+    enemies: [['夢喰いバク', 'tank', 'drain'], ['眠れる羊飼い', 'bal', 'stun'], ['まどろみの蝶', 'spd', 'multi'], ['悪夢の騎士', 'atk', 'execute'], ['白昼夢', 'bal', 'gamble'], ['夢の番人', 'tank', 'guard'], ['走馬灯', 'spd', 'pierce'], ['逆夢の道化', 'bal', 'counter'], ['明晰夢の魔導士', 'atk', 'burn']],
+    bossE: ['夢幻の主・ソムニア', 'bal', 'weaken'],
   },
 ];
 export const AREA = Object.fromEntries(AREAS.map((a) => [a.id, a]));
@@ -577,7 +594,8 @@ export const TREE = [
   { id: 'a5', name: 'エリア：虚空', desc: '新エリア解禁（虚無の称号）', cost: 80000, req: ['a4'], x: 4, y: 4, icon: '🌑', fx: { area: 'void' } },
   { id: 'a6', name: 'エリア：星雲の回廊', desc: '新エリア解禁（星雲の称号・敵）', cost: 300000, req: ['a5'], x: 4, y: 5, icon: '🌌', fx: { area: 'nebula' } },
   { id: 'a7', name: 'エリア：深淵の時計塔', desc: '新エリア解禁（時と深淵の称号・敵）', cost: 1200000, req: ['a6'], x: 4, y: 6, icon: '🕰️', fx: { area: 'abyss' } },
-  { id: 'a8', name: 'エリア：全界の頂', desc: '最終エリア解禁（最強の称号）', cost: 5000000, req: ['a7'], x: 4, y: 7, icon: '👑', fx: { area: 'apex' } },
+  { id: 'a8', name: 'エリア：全界の頂', desc: '新エリア解禁（最強の称号）', cost: 5000000, req: ['a7'], x: 4, y: 7, icon: '👑', fx: { area: 'apex' } },
+  { id: 'a9', name: 'エリア：夢幻の彼方', desc: '最終エリア解禁（夢と現の称号・敵）', cost: 20000000, req: ['a8'], x: 4, y: 8, icon: '🌙', fx: { area: 'dream' } },
   // ポーション
   { id: 'p1', name: 'ポーション I 解禁', desc: 'PvE・PvPで勝つと確率でポーションI', cost: 200, req: ['root'], x: 5, y: 1, icon: '🧪', fx: { potion: 1 } },
   { id: 'p2', name: 'ポーション II 解禁', desc: 'ポーションIIも出るようになる', cost: 2500, req: ['p1'], x: 5, y: 2, icon: '🧪', fx: { potion: 2 } },

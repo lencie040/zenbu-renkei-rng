@@ -2,21 +2,21 @@
 import {
   USERS, RARITY, TITLES, TITLE, GAMES, GAME, AREAS, AREA, TREE, NODE, POTIONS, ROMAN,
   SKILL_TYPES, PASSIVES, SHAPES, titleStats, dupCoins, BASE_ROLL_TIME, skillParams,
-} from './data.js?v=1.11.0';
+} from './data.js?v=1.12.0';
 import { refreshLevels } from './achievements.js';
 import { journal } from './journal.js';
 import { medal } from './festival.js';
-import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.11.0';
-import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.11.0';
-import { FieldNet } from './field/net.js?v=1.11.0';
-import { MAPS, HUB, ARENA, portalPos, arrivePos } from './field/maps.js?v=1.11.0';
+import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.12.0';
+import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.12.0';
+import { FieldNet } from './field/net.js?v=1.12.0';
+import { MAPS, HUB, ARENA, portalPos, arrivePos } from './field/maps.js?v=1.12.0';
 import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS,
-  weekOf, weeklyFor, weeklyOf, WEEKLY_BONUS, WEEKLY_POTION, LOGIN, BEASTS, BEAST_AT, BOSS_AT, BEAST_RANK, BEAST_COIN, BEAST_STAT, BEAST_MAX, beastStar, beastStars, beastPrize } from './yarikomi.js?v=1.11.0';
+  weekOf, weeklyFor, weeklyOf, WEEKLY_BONUS, WEEKLY_POTION, LOGIN, BEASTS, BEAST_AT, BOSS_AT, BEAST_RANK, BEAST_COIN, BEAST_STAT, BEAST_MAX, beastStar, beastStars, beastPrize } from './yarikomi.js?v=1.12.0';
 
-import { crest, scatter, initArt, icon } from './astral.js?v=1.11.0';
-import { sealCanvas } from './seal.js?v=1.11.0';
+import { crest, scatter, initArt, icon } from './astral.js?v=1.12.0';
+import { sealCanvas } from './seal.js?v=1.12.0';
 initArt();
-const VERSION = '1.11.0';
+const VERSION = '1.12.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -802,7 +802,7 @@ const CID = Math.random().toString(36).slice(2, 10);
 const PVP_DMG = 0.1; // 対人戦は長めに遊べるよう与ダメージを下げる
 const worldRoot = $('#arena');
 let FMOD = null, FW = null, entering = null, AVATAR = null, lockToastT = 0;
-const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.11.0'), import('./action/sim.js?v=1.11.0')])
+const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.12.0'), import('./action/sim.js?v=1.12.0')])
   .then(([v, s]) => ({ ...v, ...s })).catch((e) => { FMOD = null; throw e; }));
 const mapOpen = (id) => { const m = MAPS[id]; return !!m && (m.kind === 'hub' || m.kind === 'arena' || areaOpen(m.area)); };
 const multiOn = () => SV.settings.multi !== false;

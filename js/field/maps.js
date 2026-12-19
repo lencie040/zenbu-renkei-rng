@@ -1,7 +1,7 @@
 // 箱庭マップ。広場（ハブ）・各エリアの3マップ（草むら→奥地→ボスの間）・闘技場。
 // 座標は x（左右）と z（手前が＋）。w, d はマップの半分の幅・奥行き。
 // ポータルはマップの端に置き、to のマップの at ポータルの前に出る。
-import { AREAS } from '../data.js?v=1.11.0';
+import { AREAS } from '../data.js?v=1.12.0';
 
 export const HUB = 'hub', ARENA = 'arena';
 export const MAPS = {};
@@ -17,6 +17,7 @@ const NAMES = {
   nebula: ['星屑の小径', '星雲の渦', '星の揺りかご'],
   abyss: ['錆びた歯車の庭', '逆さまの階段', '鐘楼の頂'],
   apex: ['雲上の参道', '黄金の回廊', '全界の玉座'],
+  dream: ['まどろみの入口', '夢と現の境', 'ソムニアの寝所'],
 };
 
 AREAS.forEach((A, i) => {
@@ -48,7 +49,7 @@ AREAS.forEach((A, i) => {
 MAPS[HUB] = {
   id: HUB, area: 'grass', kind: 'hub', name: '全部連携の広場', w: 26, d: 20, seed: 99,
   portals: [
-    ...AREAS.map((A, i) => portal(A.id, i < 4 ? 'n' : 'e', i < 4 ? -0.72 + i * 0.48 : -0.66 + (i - 4) * 0.44, A.id + '-1', 's')),
+    ...AREAS.map((A, i) => portal(A.id, i < 4 ? 'n' : 'e', i < 4 ? -0.72 + i * 0.48 : -0.72 + (i - 4) * 0.36, A.id + '-1', 's')),
     portal('arena', 'w', 0, ARENA, 'hub'),
   ],
 };

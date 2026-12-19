@@ -63,7 +63,7 @@ export function landscape(scene, F, keep, glow, add, light, haze, reduced, groun
     shadow(0,0,8);pool(0,0,8,'#2fffffb0');
   }
   // 低い草花は既存のインスタンスにまとめる。
-  const flowers = ['grass','shrine','nebula'].includes(area);
+  const flowers = ['grass','shrine','nebula','dream'].includes(area);
   const roads=[...F.portals.map(p=>Math.atan2(p.pos.x,p.pos.z)),0];
   if (flowers) for(let i=0;i<(hub?340:145);i++){
     const x=(rand()*2-1)*(w-2), z=(rand()*2-1)*(d-2);
@@ -120,7 +120,7 @@ export function landscape(scene, F, keep, glow, add, light, haze, reduced, groun
   }
   // 風で流れる葉・花弁・火の粉は一回の描画にまとめる。
   if (reduced) return {shadow,animate};
-  const count=120, petal=area==='shrine'||area==='nebula';
+  const count=120, petal=area==='shrine'||area==='nebula'||area==='dream';
   const flecks=keep(new T.InstancedMesh(keep(new T.OctahedronGeometry(1)),
     keep(new T.MeshBasicMaterial({color:petal?'#ffe1ef':hub?'#ffdf93':light})),count));
   const seeds=Array.from({length:count},()=>[rand()*w*2,rand()*14,rand()*d*2,rand()]);

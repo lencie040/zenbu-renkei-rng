@@ -1,8 +1,8 @@
 // 立体モデルとステージ。テクスチャは開戦時に一度だけ作り、同じ形の背景物は一括で描画する。
 import * as T from '../../vendor/three.module.min.js';
-import { ARENA_R } from './sim.js?v=1.11.0';
+import { ARENA_R } from './sim.js?v=1.12.0';
 
-import { landscape, gateSurface } from './garden.js?v=1.11.0';
+import { landscape, gateSurface } from './garden.js?v=1.12.0';
 
 const TAU = Math.PI*2;
 const palettes = {
@@ -13,13 +13,15 @@ const palettes = {
   void:    ['#322453','#100e28','#c695ff','#eee1ff','#4a247f'],
   nebula:  ['#4a2a6a','#1c0d33','#ff9ee8','#ffe3f6','#6a3a9a'],
   abyss:   ['#2f4440','#0f1f1d','#e8c070','#f5e2b0','#365a50'],
-  apex:    ['#8a7448','#3a2c12','#fff1b8','#ffffff','#c8a860']
+  apex:    ['#8a7448','#3a2c12','#fff1b8','#ffffff','#c8a860'],
+  dream:   ['#6a5a9a','#241a40','#b8f0ff','#ffe6ff','#8a7ac0']
 };
 // フィールドの地面の色（草・石畳など）
 const GROUND = {
   grass: ['#3f8a4e', '#4f9e58', '#2f6e40'], station: ['#5a5470', '#6a6480', '#48425e'], rift: ['#2f6a8a', '#3a7c9e', '#214f6a'],
   shrine: ['#8a5040', '#9c6048', '#6a3a30'], void: ['#2a2040', '#352a52', '#1a1430'], nebula: ['#5a3a7a', '#6c4a8e', '#41285c'],
   abyss: ['#3e5248', '#4a6054', '#2c3c34'], apex: ['#c8b078', '#d8c290', '#a8905a'],
+  dream: ['#7a6aa8', '#8a7ab8', '#5a4a88'],
 };
 
 function texture(keep,n,draw) {
@@ -339,6 +341,9 @@ function createField(scene,F,keep,reduced){
       add('drum','#5a4a30',x,2*s,z,.5*s,4*s,.5*s);add('drum',gold,x,4*s,z,1.1*s,.25,1.1*s,a,true);
     }else if(id==='apex'){
       add('drum','#f4ecd8',x,2.2*s,z,.42*s,4.4*s,.42*s);add('box',gold,x,4.5*s,z,1.1*s,.3,1.1*s,a,true);
+    }else if(id==='dream'){
+      add('drum','#e8dcff',x,1.3*s,z,.2*s,2.6*s,.2*s);
+      for(let j=0;j<3;j++)add('ball',['#c8b8ff','#ffd6f4','#b8f0ff'][j],x+(j-1)*.7*s,(2.8+(j%2)*.5)*s,z+(j%2-.5)*.6*s,(1.1-j*.15)*s,.8*s,(1.1-j*.15)*s,a);
     }else add('gem',rand()>.5?light:deep,x,1.4*s,z,.7*s,2.6*s,.7*s,a,false,.25);
   };
   rim(3.2,.8,tree);
@@ -355,6 +360,7 @@ function createField(scene,F,keep,reduced){
   // エリアの目印
   if(id==='station'&&map.kind!=='hub'){for(const z of [-d+5.2,-d+6.6])add('box',gold,0,.05,z,w*2-6,.1,.16,0,true);for(let x=-w+3;x<w-3;x+=1.1)add('box','#8a7c8c',x,.02,-d+5.9,.32,.1,2.2);}
   if(id==='shrine'&&map.kind==='boss'){for(const x of [-3.5,3.5]){add('drum','#d74128',x,3,-d+3,.4,6,.4);}add('box','#f25233',0,6.1,-d+3,9,.45,.5);add('box','#2a1a30',0,6.6,-d+3,10,.4,.9);}
+  if(id==='dream'){for(let j=0;j<4;j++)add('ball',j%2?gold:light,-w+5+j*(w*2-10)/3,7+(j%3)*2,-d-4-(j%2)*2,1+j%2,1+j%2,1+j%2,0,true);}
   if(id==='abyss'){for(let j=0;j<3;j++){const gear=new T.Mesh(keep(new T.TorusGeometry(2.4+j,.35,6,10)),keep(new T.MeshLambertMaterial({color:j%2?gold:'#6a5a3a',flatShading:true})));gear.position.set(-w+6+j*5,5+j,-d-3);scene.add(gear);}}
   // 闘技場：円形の石畳と柱
   if(map.kind==='arena'){
