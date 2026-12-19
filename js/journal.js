@@ -44,10 +44,6 @@ function codeEntry(g) {
   return `<div class="code-entry">
     <label for="link-code">作品の「★ 全部連携RNG」で発行したコード</label>
     <div class="row"><input id="link-code" type="text" placeholder="ZRNG1-…" autocomplete="off" spellcheck="false" data-code-in="${g.id}"><button class="btn small" data-code-go="${g.id}">読み込む</button></div>
-    ${g.id==='petit'?`<details class="staff-entry"><summary>完全体の所持を武器表から確認</summary>
-      <label for="staff-row">武器表の「夢追う群星のステッキ」の行から、G〜I列（武器名・所持・完全体所持）をコピーして貼り付けてください。表はこの端末内だけで判定します。</label>
-      <textarea id="staff-row" autocomplete="off" spellcheck="false" rows="2" placeholder="武器名　所持　完全体所持"></textarea>
-      <button type="button" data-staff class="btn small">所持を確認</button></details>`:''}
   </div>`;
 }
 

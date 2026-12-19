@@ -47,21 +47,3 @@ export function fullMarks(best, catalog = levels) {
   }
   return { highest, perfect, unknown };
 }
-
-const staff = '夢追う群星のステッキ';
-const normalize = text => String(text ?? '').normalize('NFKC').trim();
-const yes = value => normalize(value).toUpperCase() === 'YES';
-
-// 武器表のG〜I列（武器名、所持、完全体所持）、または行全体。通常所持だけでは解禁しない。
-export function ownsFullStaff(rows) {
-  return rows.some(row => {
-    if (!Array.isArray(row)) return row?.fown === true && normalize(row.name) === staff;
-    const name = row.length >= 9 ? 6 : 0;
-    return normalize(row[name]) === staff && yes(row[name + 2]);
-  });
-}
-export function parseStaffRow(text) {
-  const rows = text.split(/\r?\n/).map(row => row.split('\t'));
-  if (!ownsFullStaff(rows)) throw new Error('武器名・所持・完全体所持の3列をコピーしてください。完全体所持が YES の行が必要です。');
-  return ['pp1','pp4'];
-}

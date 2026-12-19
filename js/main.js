@@ -3,7 +3,7 @@ import {
   USERS, RARITY, TITLES, TITLE, GAMES, GAME, AREAS, AREA, TREE, NODE, POTIONS, ROMAN,
   SKILL_TYPES, PASSIVES, SHAPES, titleStats, dupCoins, BASE_ROLL_TIME, skillParams,
 } from './data.js?v=1.3.0';
-import { parseStaffRow, refreshLevels } from './achievements.js';
+import { refreshLevels } from './achievements.js';
 import { journal } from './journal.js';
 import { medal } from './festival.js';
 import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.3.0';
@@ -926,15 +926,11 @@ const linkBody = $('#linkBody');
 function renderLink(clear = false) {
   const railTop = $('.journal-rail')?.scrollTop || 0;
   const code = !clear && $('#link-code')?.value;
-  const staff = !clear && $('#staff-row')?.value;
-  const expanded = !clear && $('.staff-entry')?.open;
   const focus = document.activeElement;
   linkBody.innerHTML = journal({user:USER, L:linkedSet(), inventory:SV.inv, scans:LINKSCAN, gameId:journalGame, starId:drumId});
   $('.journal-rail').scrollTop = railTop;
   if (code && $('#link-code')) $('#link-code').value = code;
-  if (staff && $('#staff-row')) $('#staff-row').value = staff;
-  if (expanded && $('.staff-entry')) $('.staff-entry').open = true;
-  if (!clear && ['link-code','staff-row'].includes(focus?.id)) document.getElementById(focus.id)?.focus({preventScroll:true});
+  if (!clear && focus?.id==='link-code') document.getElementById(focus.id)?.focus({preventScroll:true});
 }
 function selectGame(id) {
   if (!GAME[id] || journalGame===id) return;
@@ -960,10 +956,6 @@ linkBody.addEventListener('click',e=>{
   if(data.detail) return openTitle(data.detail);
   if(data.preview) return previewTitle(TITLE[data.preview]);
   if(data.codeGo) return importLinkCode($('#link-code').value);
-  if(b.hasAttribute('data-staff') && USER==='Lencie'){
-    try { importLinkCode(makeLinkCode('petit',parseStaffRow($('#staff-row').value))); }
-    catch(err) { toast(esc(err.message),'#ff849f'); }
-  }
 });
 
 // ================= 設定 =================

@@ -66,9 +66,6 @@
 .code-entry label {display:block;color:#c9dbf8;font-size:.82rem;margin-bottom:8px}
 .code-entry input {width:80px}
 .code-entry .btn {white-space:nowrap}
-.staff-entry {margin-top:14px}
-.staff-entry summary {cursor:pointer;font-weight:700;font-size:.85rem;color:var(--gold);padding-bottom:6px}
-.staff-entry textarea {display:block;width:100%;margin-bottom:8px}
 .private-note {text-align:center;padding:50px 5px}
 .private-note svg {width:46px;color:var(--gold)}
 .private-note h4 {margin:10px auto;font-weight:900;font-size:1.15rem}
@@ -91,7 +88,7 @@
   .achievement {gap:7px;padding:11px 0}
   .achievement small {font-size:.72rem}
   .journal-head h3 {font-size:1rem}
-  .code-entry input,.staff-entry textarea {font-size:16px}
+  .code-entry input {font-size:16px}
 }
 @media(max-width:370px){.prize-move small{display:none}.prize-buttons button{padding:8px 5px}.prize-buttons{gap:5px}.unlocked{max-width:5em}}
 
