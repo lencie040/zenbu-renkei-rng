@@ -1,22 +1,22 @@
 // 全部連携RNG — 本体
 import {
   USERS, RARITY, TITLES, TITLE, GAMES, GAME, AREAS, AREA, TREE, NODE, POTIONS, ROMAN,
-  SKILL_TYPES, PASSIVES, SHAPES, titleStats, dupCoins, BASE_ROLL_TIME, skillParams, EVENTS, EVENT, EVENT_LUCK, eventOn, eventSpan,
-} from './data.js?v=1.16.0';
+  SKILL_TYPES, PASSIVES, SHAPES, titleStats, dupCoins, BASE_ROLL_TIME, skillParams, EVENTS, EVENT, EVENT_LUCK, eventOn, eventSpan, SHOP_PRICE, SHOP_LIMIT,
+} from './data.js?v=1.17.0';
 import { refreshLevels } from './achievements.js';
 import { journal } from './journal.js';
 import { medal } from './festival.js';
-import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.16.0';
-import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.16.0';
-import { FieldNet } from './field/net.js?v=1.16.0';
-import { MAPS, HUB, ARENA, TOWER, portalPos, arrivePos } from './field/maps.js?v=1.16.0';
-import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS,
-  weekOf, weeklyFor, weeklyOf, WEEKLY_BONUS, WEEKLY_POTION, LOGIN, BEASTS, BEAST_AT, BOSS_AT, BEAST_RANK, BEAST_COIN, BEAST_STAT, BEAST_MAX, beastStar, beastStars, beastPrize, DAY_BONUS, dayBonus, GOLD_RATE, GOLD_PREFIX } from './yarikomi.js?v=1.16.0';
+import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.17.0';
+import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.17.0';
+import { FieldNet } from './field/net.js?v=1.17.0';
+import { MAPS, HUB, ARENA, TOWER, portalPos, arrivePos } from './field/maps.js?v=1.17.0';
+import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, MEDAL_CAP, missionsFor, dailyOf, dailyMissions, DAILY_BONUS,
+  weekOf, weeklyFor, weeklyOf, weeklyMissions, WEEKLY_BONUS, WEEKLY_POTION, LOGIN, BEASTS, BEAST_AT, BOSS_AT, BEAST_RANK, BEAST_COIN, BEAST_STAT, BEAST_MAX, beastStar, beastStars, beastPrize, DAY_BONUS, dayBonus, GOLD_RATE, GOLD_PREFIX } from './yarikomi.js?v=1.17.0';
 
-import { crest, scatter, initArt, icon } from './astral.js?v=1.16.0';
-import { sealCanvas } from './seal.js?v=1.16.0';
+import { crest, scatter, initArt, icon } from './astral.js?v=1.17.0';
+import { sealCanvas } from './seal.js?v=1.17.0';
 initArt();
-const VERSION = '1.16.0';
+const VERSION = '1.17.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -813,7 +813,7 @@ const CID = Math.random().toString(36).slice(2, 10);
 const PVP_DMG = 0.1; // 対人戦は長めに遊べるよう与ダメージを下げる
 const worldRoot = $('#arena');
 let FMOD = null, FW = null, entering = null, AVATAR = null, lockToastT = 0;
-const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.16.0'), import('./action/sim.js?v=1.16.0')])
+const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.17.0'), import('./action/sim.js?v=1.17.0')])
   .then(([v, s]) => ({ ...v, ...s })).catch((e) => { FMOD = null; throw e; }));
 const mapOpen = (id) => { const m = MAPS[id]; return !!m && (m.kind === 'hub' || m.kind === 'arena' || m.kind === 'tower' || areaOpen(m.area)); };
 const multiOn = () => SV.settings.multi !== false;
@@ -1314,10 +1314,23 @@ function renderPotions() {
       <div class="pbtns"><button class="btn small" data-use="${key}" ${n ? '' : 'disabled'}>使う</button>${brew}</div></div>`;
   })).join('');
   const more = Object.keys(POTIONS).filter((k) => !avail.has(k)).map((k) => NODE[POTIONS[k].need].name);
-  $('#potionBody').innerHTML = `<div class="panel"><h3>効果中</h3><div id="activeBuffs"></div></div><div class="pot-grid">${cards}</div>
+  $('#potionBody').innerHTML = `<div class="panel"><h3>効果中</h3><div id="activeBuffs"></div></div>${shopHTML()}<div class="pot-grid">${cards}</div>
     <p class="note" style="margin-top:12px">同じ種類のポーションは一番強い効果だけが効きます。同じものを重ねて使うと効果時間（回数）が延びます。攻撃・防御などの戦闘ポーションは冒険中の戦いに効き、回復ポーションは使った瞬間にHPが戻ります。${more.length ? `<br>スキルツリーの「${[...new Set(more)].join('」「')}」で、ほかの種類も出るようになります。` : ''}</p>`;
   renderActiveBuffs();
 }
+// ショップ：コインでポーションを買う（1日に買える数に上限。毎日0時に戻る）
+function shopDay() { if (!SV.shop || SV.shop.day !== today()) SV.shop = { day: today(), n: {} }; return SV.shop; }
+function shopHTML() {
+  const max = potionTierMax(); if (!max) return '';
+  const sh = shopDay();
+  const rows = potionKinds().filter((k) => SHOP_PRICE[k]).flatMap((kind) => SHOP_PRICE[kind].slice(0, Math.min(3, max)).map((price, i) => {
+    const P = POTIONS[kind], key = kind + (i + 1), left = SHOP_LIMIT[i] - (sh.n[key] || 0);
+    return `<div class="shop-item"><span class="pic" style="color:${P.color}">${P.icon}</span><span class="sname"><b>${P.name} ${ROMAN[i]}</b><small>${P.fmt(P.tiers[i].v)}</small></span>
+      <button class="btn small" data-shop="${key}" ${left > 0 && SV.coins >= price ? '' : 'disabled'}>🪙${fmt(price)}</button><small class="sleft">${left > 0 ? `今日あと${left}個` : '売り切れ'}</small></div>`;
+  })).join('');
+  return `<details class="panel shop" ${shopOpen ? 'open' : ''}><summary><h3>🛒 ショップ</h3><span class="note">コインでポーションを買えます。1日に買える数（I は5個・II は3個・III は1個）は毎日0時に戻ります。</span></summary><div class="shop-grid">${rows}</div></details>`;
+}
+let shopOpen = false;
 function renderActiveBuffs() {
   const box = $('#activeBuffs'); if (!box) return;
   const now = Date.now();
@@ -1326,7 +1339,17 @@ function renderActiveBuffs() {
     return `<p style="margin:2px 0;color:${P.color}">${P.icon} ${P.name} ${ROMAN[b.tier - 1]}（${P.fmt(P.tiers[b.tier - 1].v)}）${b.left ? '' : '残り '}${buffLeft(b, s)}</p>`;
   }).join('') || '<p class="note" style="margin:0">なし</p>';
 }
+$('#potionBody').addEventListener('toggle', (e) => { if (e.target.classList?.contains('shop')) shopOpen = e.target.open; }, true);
 $('#potionBody').addEventListener('click', (e) => {
+  const sb = e.target.closest('[data-shop]');
+  if (sb) {
+    const key = sb.dataset.shop, kind = key.slice(0, -1), tier = +key.slice(-1), price = SHOP_PRICE[kind]?.[tier - 1], sh = shopDay();
+    if (!price || tier > potionTierMax() || !potionKinds().includes(kind) || (sh.n[key] || 0) >= SHOP_LIMIT[tier - 1] || SV.coins < price) return;
+    SV.coins -= price; sh.n[key] = (sh.n[key] || 0) + 1; SV.shopBuy = (SV.shopBuy || 0) + 1;
+    SV.potions[key] = (SV.potions[key] || 0) + 1;
+    save(); sfx.buy(); updateHeader(); renderPotions();
+    return toast(`🛒 ${potName(key)} を買った！ 🪙-${fmt(price)}`, POTIONS[kind].color);
+  }
   const br = e.target.closest('[data-brew]');
   if (br) {
     const key = br.dataset.brew, kind = key.slice(0, -1), tier = +key.slice(-1), P = POTIONS[kind];
@@ -1422,16 +1445,16 @@ function achCtx() {
     coinsEarned: SV.earned || 0, pvpW: SV.pvp.w, linked: linkedSet().size, dailyDays: SV.dailyDays || 0,
     pveCleared: AREAS.reduce((a, x) => a + Math.min(10, SV.pve[x.id] || 0), 0),
     bossCleared: AREAS.filter((x) => (SV.pve[x.id] || 0) >= 10).length,
-    kills: Object.values(SV.kills || {}).reduce((a, n) => a + n, 0), potUsed: SV.potUsed || 0, towerBest: SV.tower?.best || 0, golden: SV.golden || 0,
+    kills: Object.values(SV.kills || {}).reduce((a, n) => a + n, 0), potUsed: SV.potUsed || 0, towerBest: SV.tower?.best || 0, golden: SV.golden || 0, shopBuy: SV.shopBuy || 0,
     nodes: TREE.filter((n) => SV.tree[n.id]).length, areaOwn: (id) => owned.filter((t) => t.area === id).length, evOwn: (id) => owned.filter((t) => t.event === id).length,
   };
 }
 function claimable() {
   const c = achCtx();
   const a = ACHIEVEMENTS.filter((x) => !SV.ach[x.id] && x.v(c) >= x.goal).length;
-  const d = dailyOf(SV, today()), ms = missionsFor(d.day);
+  const d = dailyOf(SV, today()), ms = dailyMissions(d);
   const m = ms.filter((x) => !d.got[x.id] && (d.p[x.key] || 0) >= x.goal).length + (!d.bonus && ms.every((x) => d.got[x.id]) ? 1 : 0);
-  const wk = weeklyOf(SV, weekOf()), ws = weeklyFor(wk.week);
+  const wk = weeklyOf(SV, weekOf()), ws = weeklyMissions(wk);
   const w = ws.filter((x) => !wk.got[x.id] && (wk.p[x.key] || 0) >= x.goal).length + (!wk.bonus && ws.every((x) => wk.got[x.id]) ? 1 : 0);
   return a + m + w;
 }
@@ -1461,7 +1484,7 @@ const potName = (key) => potionLabel({ kind: key.slice(0, -1), tier: +key.slice(
 let yariGroup = 'すべて';
 function renderYari() {
   if (!SV) return;
-  const c = achCtx(), d = dailyOf(SV, today()), ms = missionsFor(d.day);
+  const c = achCtx(), d = dailyOf(SV, today()), ms = dailyMissions(d);
   const bar = (v, g) => `<span class="ybar"><i style="width:${Math.min(100, (v / g) * 100)}%"></i></span>`;
   const daily = ms.map((m) => {
     const v = Math.min(m.goal, d.p[m.key] || 0), ok = v >= m.goal, got = d.got[m.id];
@@ -1469,7 +1492,7 @@ function renderYari() {
       ${got ? '<span class="ydone">受取済み</span>' : `<button class="btn small ${ok ? 'primary' : ''}" data-dm="${m.id}" ${ok ? '' : 'disabled'}>受け取る</button>`}</li>`;
   }).join('');
   const allGot = ms.every((m) => d.got[m.id]);
-  const wk = weeklyOf(SV, weekOf()), ws = weeklyFor(wk.week), wAll = ws.every((m) => wk.got[m.id]);
+  const wk = weeklyOf(SV, weekOf()), ws = weeklyMissions(wk), wAll = ws.every((m) => wk.got[m.id]);
   const weekly = ws.map((m) => {
     const v = Math.min(m.goal, wk.p[m.key] || 0), ok = v >= m.goal, got = wk.got[m.id];
     return `<li class="${got ? 'got' : ok ? 'ready' : ''}"><div><b>${esc(m.text)}</b>${bar(v, m.goal)}<small>${fmt(v)} / ${fmt(m.goal)}・🪙${fmt(m.coins * (1 + treeSum('loginMul')))}・🎖1</small></div>
@@ -1554,26 +1577,26 @@ $('#yariBody').addEventListener('click', (e) => {
     SV.ach[a.id] = Date.now(); SV.medals = (SV.medals || 0) + 1; SV.coins += a.coins; earn(a.coins);
     toast(`🏆 「${esc(a.name)}」達成！ 🪙+${fmt(a.coins)}・🎖+1`, '#ffcb3d');
   } else if (b.dataset.dm) {
-    const d = dailyOf(SV, today()), m = missionsFor(d.day).find((x) => x.id === b.dataset.dm);
+    const d = dailyOf(SV, today()), m = dailyMissions(d).find((x) => x.id === b.dataset.dm);
     if (!m || d.got[m.id] || (d.p[m.key] || 0) < m.goal) return;
     d.got[m.id] = true; SV.coins += m.coins; earn(m.coins);
     toast(`📅 ${esc(m.text)} 🪙+${fmt(m.coins)}`, '#7ee08a');
   } else if (b.dataset.wm) {
-    const wk = weeklyOf(SV, weekOf()), m = weeklyFor(wk.week).find((x) => x.id === b.dataset.wm);
+    const wk = weeklyOf(SV, weekOf()), m = weeklyMissions(wk).find((x) => x.id === b.dataset.wm);
     if (!m || wk.got[m.id] || (wk.p[m.key] || 0) < m.goal) return;
     const wc = m.coins * (1 + treeSum('loginMul'));
     wk.got[m.id] = true; SV.coins += wc; earn(wc); SV.medals = (SV.medals || 0) + 1;
     toast(`🗓️ ${esc(m.text)} 🪙+${fmt(wc)}・🎖+1`, '#7ee08a');
   } else if (b.hasAttribute('data-wbonus')) {
     const wk = weeklyOf(SV, weekOf());
-    if (wk.bonus || !weeklyFor(wk.week).every((x) => wk.got[x.id])) return;
+    if (wk.bonus || !weeklyMissions(wk).every((x) => wk.got[x.id])) return;
     const wb = WEEKLY_BONUS * (1 + treeSum('loginMul'));
     wk.bonus = true; SV.medals = (SV.medals || 0) + 2; SV.coins += wb; earn(wb);
     SV.potions[WEEKLY_POTION] = (SV.potions[WEEKLY_POTION] || 0) + 1;
     toast(`🗓️ ウィークリーコンプリート！ 🪙+${fmt(wb)}・🎖+2・${potName(WEEKLY_POTION)}`, '#ffcb3d');
   } else if (b.hasAttribute('data-dbonus')) {
     const d = dailyOf(SV, today());
-    if (d.bonus || !missionsFor(d.day).every((x) => d.got[x.id])) return;
+    if (d.bonus || !dailyMissions(d).every((x) => d.got[x.id])) return;
     d.bonus = true; SV.dailyDays = (SV.dailyDays || 0) + 1; track('dailyc'); SV.medals = (SV.medals || 0) + 1; SV.coins += DAILY_BONUS; earn(DAILY_BONUS);
     toast(`📅 デイリーコンプリート！ 🪙+${fmt(DAILY_BONUS)}・🎖+1`, '#ffcb3d');
   } else return;

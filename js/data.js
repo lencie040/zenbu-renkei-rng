@@ -714,6 +714,14 @@ export const POTIONS = {
   gold: { name: '黄金の一投', icon: '💰', color: '#ffd76a', need: 'pmagic', charge: true, tiers: [{ v: 5, n: 5 }, { v: 10, n: 5 }, { v: 20, n: 5 }], fmt: (v) => `次の5回のロール コイン ×${v}` },
 };
 export const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
+// ショップの値段（I・II・III）と、1日に買える数。幸運の一投の IV・V は売っていない
+const P_BASIC = [3000, 20000, 120000], P_BAT = [2000, 12000, 80000];
+export const SHOP_PRICE = {
+  luck: P_BASIC, coin: P_BASIC, speed: P_BASIC,
+  power: P_BAT, guard: P_BAT, vital: P_BAT, fury: P_BAT, haste: P_BAT, regen: P_BAT,
+  heal: [1000, 6000, 40000], once: [150000, 2000000, 25000000], gold: [100000, 800000, 6000000],
+};
+export const SHOP_LIMIT = [5, 3, 1];
 
 // 被ったときのコイン
 export const dupCoins = (n) => Math.max(1, Math.ceil(Math.pow(n, 0.45) / 1.5));

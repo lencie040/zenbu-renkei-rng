@@ -1,6 +1,6 @@
 // やり込み要素：実績（勲章）・称号の熟練度・デイリーミッション
 // 画面は main.js。ここはデータと計算だけ。
-import { AREAS, TITLES, TREE } from './data.js?v=1.16.0';
+import { AREAS, TITLES, TREE } from './data.js?v=1.17.0';
 const c0 = (area) => TITLES.filter((t) => t.area === area).length; // エリア限定の称号の数
 
 // ---- 称号の熟練度（同じ称号を引いた回数で★が上がる） ----
@@ -41,6 +41,7 @@ export const ACHIEVEMENTS = [
   ...steps('ev_xmas', 'イベント', '聖夜祭の思い出', '聖夜祭（12/18〜12/26）の称号を {n} 種類集める', (c) => c.evOwn('xmas'), [3, 6, 8], (g, i) => 1000 * 5 ** i),
   ...steps('ev_newyear', 'イベント', '新春祭の思い出', '新春祭（1/1〜1/7）の称号を {n} 種類集める', (c) => c.evOwn('newyear'), [3, 6, 8], (g, i) => 1000 * 5 ** i),
   ...steps('kill', 'バトル', '魔物退治', '冒険で敵を累計 {n} 体倒す', (c) => c.kills, [100, 1000, 5000, 20000, 100000], (g, i) => 150 * 4 ** i),
+  ...steps('shop', 'コイン', 'お得意さま', 'ショップでポーションを {n} 個買う', (c) => c.shopBuy, [10, 100, 500], (g, i) => 500 * 5 ** i),
   ...steps('potu', 'コイン', '薬の常連', 'ポーションを累計 {n} 個使う', (c) => c.potUsed, [10, 50, 200, 1000], (g, i) => 120 * 4 ** i),
   ...steps('tree', 'ロール', '大樹を育てる', 'スキルツリーのノードを {n} 個取る', (c) => c.nodes, [10, 25, 40, TREE.length], (g, i) => 300 * 4 ** i),
   // エリア図鑑：そのエリアでしか出ない称号を半分・全部集める
@@ -76,8 +77,10 @@ export function missionsFor(day) {
 // 今日のデイリーを用意（日付が変わっていたら作り直す）
 export function dailyOf(sv, day) {
   if (!sv.daily || sv.daily.day !== day) sv.daily = { day, p: {}, got: {}, bonus: false };
+  if (!sv.daily.ids) sv.daily.ids = missionsFor(day).map((m) => m.id); // その日の内容を覚えておく（後でミッションが増えても変わらない）
   return sv.daily;
 }
+export const dailyMissions = (d) => d.ids.map((id) => MISSIONS.find((m) => m.id === id)).filter(Boolean);
 
 // ---- ウィークリーミッション（月曜0時に入れ替わる3つ。全員同じ内容） ----
 export const WEEKLY = [
@@ -109,8 +112,10 @@ export function weeklyFor(week) {
 }
 export function weeklyOf(sv, week) {
   if (!sv.weekly || sv.weekly.week !== week) sv.weekly = { week, p: {}, got: {}, bonus: false };
+  if (!sv.weekly.ids) sv.weekly.ids = weeklyFor(week).map((m) => m.id);
   return sv.weekly;
 }
+export const weeklyMissions = (w) => w.ids.map((id) => WEEKLY.find((m) => m.id === id)).filter(Boolean);
 
 // ---- ログインボーナス（7日で1周。続けて来るほど豪華。1日あくと1日目から） ----
 export const LOGIN = [
