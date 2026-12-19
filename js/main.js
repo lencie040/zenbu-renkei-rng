@@ -2,20 +2,20 @@
 import {
   USERS, RARITY, TITLES, TITLE, GAMES, GAME, AREAS, AREA, TREE, NODE, POTIONS, ROMAN,
   SKILL_TYPES, PASSIVES, SHAPES, titleStats, dupCoins, BASE_ROLL_TIME, skillParams,
-} from './data.js?v=1.6.0';
+} from './data.js?v=1.6.1';
 import { refreshLevels } from './achievements.js';
 import { journal } from './journal.js';
 import { medal } from './festival.js';
-import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.6.0';
-import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.6.0';
-import { FieldNet } from './field/net.js?v=1.6.0';
-import { MAPS, HUB, ARENA, portalPos, arrivePos } from './field/maps.js?v=1.6.0';
-import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS } from './yarikomi.js?v=1.6.0';
+import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.6.1';
+import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.6.1';
+import { FieldNet } from './field/net.js?v=1.6.1';
+import { MAPS, HUB, ARENA, portalPos, arrivePos } from './field/maps.js?v=1.6.1';
+import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS } from './yarikomi.js?v=1.6.1';
 
-import { crest, scatter, initArt, icon } from './astral.js?v=1.6.0';
-import { sealCanvas } from './seal.js?v=1.6.0';
+import { crest, scatter, initArt, icon } from './astral.js?v=1.6.1';
+import { sealCanvas } from './seal.js?v=1.6.1';
 initArt();
-const VERSION = '1.6.0';
+const VERSION = '1.6.1';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -95,6 +95,8 @@ function coinMult() {
 }
 const areaOpen = (id) => id === 'grass' || TREE.some((n) => SV.tree[n.id] && n.fx && n.fx.area === id);
 const linkedSet = () => new Set(Object.values(SV.linked).flat());
+// そのゲーム自体と連携できているか（遊んだ記録が読めた／連携コードを受け取った／称号を1つでも解放した）
+const gameLinked = (gid) => !!(LINKSCAN[gid]?.found || SV.codes?.[gid] || SV.linked[gid]?.length);
 const canHave = (t) => !t.only || t.only.includes(USER);
 function pool(area = SV.area) {
   const L = linkedSet();
@@ -563,7 +565,7 @@ function renderTitles() {
     const own = SV.inv[t.id] || 0;
     const eq = SV.equip[0] === t.id ? 'メイン' : has('sub') && SV.equip[1] === t.id ? 'サブ' : '';
     let src = '';
-    if (t.game) src = (!canHave(t) ? `🔒 ${t.only.join('・')}専用・` : L.has(t.id) ? '🔗 ' : '⛓ 未連携・') + esc(GAME[t.game].name);
+    if (t.game) src = (!canHave(t) ? `🔒 ${t.only.join('・')}専用・` : L.has(t.id) ? '🔗 ' : gameLinked(t.game) ? '🎯 条件まだ・' : '⛓ 未連携・') + esc(GAME[t.game].name);
     else if (t.area) src = '📍 ' + esc(AREA[t.area].name);
     return `<button class="tcard ${own ? '' : 'locked'} ${t.sealed ? 'sealed' : ''} ${titleFilter==='debut'?'debut-card':''}" data-t="${t.id}" style="--tc:${t.accent || colorOf(t.tier)}">
       ${t.sealed && own ? sealCanvas() : ''}
@@ -589,7 +591,7 @@ function openTitle(id) {
   const L = linkedSet();
   let where = '基本の称号（どのエリアでも出る）';
   if (t.area) where = `${AREA[t.area].name}でだけ出る`;
-  if (t.game) where = `${GAME[t.game].name}と連携すると抽選に追加${t.cond ? `：${t.cond}` : ''}${L.has(t.id) ? '（連携済み）' : '（未連携）'}`;
+  if (t.game) where = `${GAME[t.game].name}と連携すると抽選に追加${t.cond ? `：${t.cond}` : ''}${L.has(t.id) ? '（解放済み・抽選に入っています）' : gameLinked(t.game) ? '（ゲームとは連携済み。この称号の条件はまだ）' : '（未連携）'}`;
   if (t.only) where += `　🔒 ${t.only.join('・')}専用`;
   openModal(`
     ${t.accent?medal(t):''}
