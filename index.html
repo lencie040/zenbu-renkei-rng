@@ -10,11 +10,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
-<link rel="stylesheet" href="css/style.css?v=1.2.0">
-<link rel="stylesheet" href="css/astral.css?v=1.2.0">
+<link rel="stylesheet" href="css/style.css?v=1.3.0-4">
+<link rel="stylesheet" href="css/astral.css?v=1.3.0-4">
+<link rel="stylesheet" href="css/festival.css?v=1.3.0-4">
 </head>
 <body>
-<div id="sky" aria-hidden="true"><canvas id="paint"></canvas><div class="comet"></div></div>
+<div id="sky" aria-hidden="true"><img id="paint" alt=""><div class="comet"></div></div>
 
 <!-- ログイン -->
 <section id="login" class="screen" hidden>
@@ -110,7 +111,7 @@
         <h2>連携</h2>
         <button class="btn small" id="rescanBtn" type="button">↻ 再スキャン</button>
       </div>
-      <p class="sub">このブラウザで遊んだゲームの記録を読み取って、抽選に称号を追加します。一度連携した称号はずっと残ります。</p>
+
       <div id="linkBody"></div>
     </section>
 
@@ -137,6 +138,6 @@
 <dialog id="modal"><div id="modalBody"></div></dialog>
 
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="js/main.js?v=1.2.0"></script>
+<script type="module" src="js/main.js?v=1.3.0-5"></script>
 </body>
 </html>

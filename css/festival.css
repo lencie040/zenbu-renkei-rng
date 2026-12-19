@@ -1,0 +1,182 @@
+/* 連携図鑑 */
+#tab-link .tab-head {justify-content:space-between}
+#rescanBtn {background:#0d2041cc;min-height:36px}
+.journal-top,.journal-rail,.journal-page,.game-select {background:linear-gradient(132deg,#101f40f7,#08112bfa);border:1px solid #aad6ff35;border-radius:18px;box-shadow:inset 0 1px #d7faff12,0 12px 30px #01061738}
+.journal-top {display:flex;align-items:center;gap:15px;padding:12px 16px;margin-bottom:14px;background:radial-gradient(ellipse at 0 10%,#14687551,transparent 80%),#0b1730f2}
+.journal-top h3 {font-size:1rem}
+.journal-top p,.drum-track p,.scan-note {color:#b8cde6;margin:2px 0;font-size:.83rem}
+.collection {flex:none;display:grid;place-items:center;width:54px;aspect-ratio:1;border-radius:50%;background:conic-gradient(#72f7cf var(--fill),#bddfff25 0);box-shadow:0 0 20px #51fbff1c}
+.collection b {display:grid;place-items:center;width:calc(100% - 7px);aspect-ratio:1;background:#0c2039;color:#92fada;font:1.14rem var(--display);border-radius:50%}
+.journal {display:grid;grid-template-columns:minmax(218px,26%) minmax(0,1fr);gap:14px;align-items:start;scroll-margin-top:88px}
+.journal-rail {position:sticky;top:80px;max-height:calc(100svh - 184px);overscroll-behavior:contain;overflow:auto;scrollbar-width:thin;scrollbar-color:#6a86bc66 transparent;padding:7px}
+.journal-rail button {position:relative;display:flex;align-items:center;gap:4px;justify-content:space-between;width:100%;text-align:left;overflow:hidden;background:none;border:1px solid transparent;border-radius:10px;padding:12px 10px;color:#d6e5ff;font-weight:700;font-size:.86rem}
+.journal-rail button i {display:block;height:2px;position:absolute;bottom:0;left:0;background:#73efda8f}
+.journal-rail small {font-size:.74rem;white-space:nowrap;opacity:.86;font-variant-numeric:tabular-nums}
+.journal-rail button:hover,.achievement:hover {background:#cce5ff0c}
+.journal-rail button[aria-pressed=true] {color:#ffe9a9;background:linear-gradient(100deg,#ffbe442a,#ffe1a414);border-color:#ffcd7869}
+.game-select {display:none}
+.journal-page {min-width:0;padding:18px;overflow:hidden}
+.journal-head,.track-head {display:flex;justify-content:space-between;gap:10px;align-items:center}
+.journal-head {padding-bottom:12px;border-bottom:1px solid var(--line)}
+.journal-head h3 {font-size:1.14rem}
+.journal-head a {text-decoration:none;white-space:nowrap;font-size:.85rem;color:var(--ice);border:1px solid #7edef75e;border-radius:24px;padding:4px 12px}
+.journal-head a:hover {background:#55c3ff18}
+.drum-track {padding:14px 0}
+.track-head b {color:#ffe09c;font-size:.93rem;letter-spacing:.08em}
+.track-head span {font-size:.8rem;color:#b6ccef}
+.drum-track p {text-align:center}
+.drum-track .chart-hint {color:#f7dca6}
+.milestones {display:grid;grid-template-columns:repeat(5,1fr);isolation:isolate;position:relative;margin:6px 0}
+.milestones::after {content:"";position:absolute;left:10%;right:10%;top:24px;z-index:-1;height:1px;background:linear-gradient(90deg,#6cfdeb,#87bafe,#c3a0ff,#ff8aad,#ffda75);opacity:.7}
+.milestones button {color:#bbd1ee;border:none;background:none;padding:6px 0;display:grid;justify-items:center;gap:3px;font-size:.88rem}
+.milestones i {display:grid;place-items:center;color:var(--hue);font-style:normal;width:36px;height:36px;background:#0f1b3a;border:1px solid color-mix(in srgb,var(--hue) 58%,transparent);border-radius:50%;transition:transform .25s}
+.milestones button:hover i {transform:translateY(-3px)}
+.milestones button[aria-pressed=true] {color:var(--hue)}
+.milestones button[aria-pressed=true] i {transform:scale(1.08);outline:1px solid var(--hue);outline-offset:3px;box-shadow:0 0 18px color-mix(in srgb,var(--hue) 45%,transparent)}
+.milestones .earned i {background:var(--hue);color:#0a1635;font-weight:900}
+.spotlight {position:relative;isolation:isolate;display:grid;grid-template-columns:34% 1fr;align-items:center;border-radius:16px;border:1px solid color-mix(in srgb,var(--hue) 55%,transparent);overflow:hidden;background:radial-gradient(ellipse at 15% 33%,color-mix(in srgb,var(--hue) 24%,transparent),transparent 62%),linear-gradient(130deg,#0b2341,#161537 76%,#27204c)}
+.journal-head+.spotlight {margin-top:14px}
+.spotlight::after {content:"";position:absolute;inset:0;background:radial-gradient(1px 1px at 25px 14px,#fff9,transparent) 0 0/61px 53px,radial-gradient(1.7px 1.7px at 14px 30px,#fff8,transparent) 0 0/113px 79px;z-index:-1;mask-image:linear-gradient(to right,#000,transparent 80%)}
+.prize-copy {padding:18px 14px 18px 4px;animation:revealText .38s ease both}
+.prize-grade {font-size:.86rem;font-weight:900;letter-spacing:.05em;color:var(--hue)}
+.prize-copy h4 {font:400 clamp(1.45rem,3.6vw,2.1rem)/1.3 var(--display);text-shadow:0 2px 6px #020829;margin:6px 0}
+.prize-copy p {font-size:.86rem;color:#d5e5ff;margin:0}
+.prize-move {display:flex;align-items:center;gap:7px;color:#fff1cb;font-weight:700;font-size:.88rem;margin-top:9px}
+.prize-move svg {width:18px;flex:none}
+.prize-move small {font-size:.7rem;padding:1px 6px;border-radius:5px;background:#ffffff17;white-space:nowrap}
+.prize-buttons {grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:10px 14px;background:#020d294d;border-top:1px solid #fff2}
+.prize-buttons button,.demo-btn {border-radius:10px;font-size:.83rem;font-weight:900;border:1px solid #bcd7ff5a;color:#ecf4ff;background:#b3cfff0d;padding:8px 13px}
+.prize-buttons [data-preview],.demo-btn {color:#121932;border-color:#fff6;background:linear-gradient(#fff9,var(--hue)),var(--hue);box-shadow:0 1px 8px #030b298c}
+.prize-buttons button:hover {filter:brightness(1.15)}
+.demo-btn {--hue:#ffdf81}
+.demo-btn:hover {background:#ffefba}
+.unlocked {margin-right:auto;font-size:.76rem;font-weight:900;color:#cad7ee}
+.is-on {color:#78ffd9}
+.scan-note {margin:13px 0}
+.achievement {display:grid;grid-template-columns:24px minmax(0,1fr) auto 12px;gap:10px;align-items:center;padding:12px 4px;width:100%;border:0;border-top:1px solid #dae7ff19;background:none;text-align:left}
+.achievement i {display:grid;place-items:center;border-radius:50%;border:1px solid var(--line);font-style:normal;height:24px;color:#8ea7d3}
+.achievement b {font-size:.91rem}
+.achievement small {display:block;color:var(--muted);font-size:.78rem}
+.ach-rate {text-align:right;color:var(--muted);font-size:.72rem;font-variant-numeric:tabular-nums}
+.achievement.active .ach-rate,.achievement.active i {color:#89f8cf}
+.achievement.active i {background:#67ffb217;border-color:#87ffce73}
+.achievement>span:last-child {font-size:1.4rem;color:#bbcffd}
+.achievement .t7 {animation:none;color:var(--gold);text-shadow:none;-webkit-text-stroke:0}
+.code-entry {padding:16px 0}
+.code-entry label {display:block;color:#c9dbf8;font-size:.82rem;margin-bottom:8px}
+.code-entry input {width:80px}
+.code-entry .btn {white-space:nowrap}
+.staff-entry {margin-top:14px}
+.staff-entry summary {cursor:pointer;font-weight:700;font-size:.85rem;color:var(--gold);padding-bottom:6px}
+.staff-entry textarea {display:block;width:100%;margin-bottom:8px}
+.private-note {text-align:center;padding:50px 5px}
+.private-note svg {width:46px;color:var(--gold)}
+.private-note h4 {margin:10px auto;font-weight:900;font-size:1.15rem}
+.private-note p {font-size:.86rem;color:var(--muted)}
+@media(max-width:740px) {
+  .journal {grid-template-columns:100%;gap:10px}
+  .journal-rail {display:none}
+  .game-select {display:block;padding:11px 14px;width:100%;border-radius:12px;font-weight:700;font-size:1rem}
+  .journal-page {padding:12px}
+  .journal-top {padding:10px;gap:11px;margin-bottom:10px}
+  .journal-top p,.drum-track p,.scan-note {font-size:.75rem}
+  .track-head span {font-size:.74rem}
+  .prize-buttons {padding:9px 8px;gap:6px}
+  .prize-buttons button {font-size:.76rem;padding:9px}
+  .unlocked {font-size:.69rem}
+  .prize-copy {padding:13px 6px 14px 4px}
+  .prize-copy h4 {font-size:clamp(1rem,4.9vw,1.7rem)}
+  .prize-copy p,.prize-move,.prize-grade {font-size:.73rem}
+  .prize-grade {letter-spacing:0}
+  .achievement {gap:7px;padding:11px 0}
+  .achievement small {font-size:.72rem}
+  .journal-head h3 {font-size:1rem}
+  .code-entry input,.staff-entry textarea {font-size:16px}
+}
+@media(max-width:370px){.prize-move small{display:none}.prize-buttons button{padding:8px 5px}.prize-buttons{gap:5px}.unlocked{max-width:5em}}
+
+/* 天球儀・響く太鼓・群星のステッキ */
+@keyframes revealText {from {opacity:0;transform:translateX(12px)}}
+.medal {--hue:var(--gold);position:relative;width:min(90%,186px);aspect-ratio:1;color:var(--hue);justify-self:center;pointer-events:none;animation:formSeal .56s cubic-bezier(.22,.78,.22,1.17) both}
+.medal svg {overflow:visible}
+.medal>svg,.chime {position:absolute;width:100%;height:100%;inset:0}
+.insignia-art {filter:drop-shadow(0 6px 8px #030c28b5)}
+.medal-orbit {animation:spin 32s linear infinite;filter:drop-shadow(0 0 6px currentColor)}
+.bachi {animation:drumbeat 2.9s ease-in-out infinite;transform-origin:-24px 43px}
+.wand-orb {animation:waltz 4s ease-in-out infinite}
+.chime {border-radius:50%;border:1px solid currentColor;box-shadow:inset 0 0 11px currentColor;animation:resonate 2.9s ease-out infinite both}
+.chime.second {animation-delay:.21s}
+@keyframes resonate {0%{transform:scale(.54);opacity:0}6%{opacity:.55}44%,100%{transform:scale(1.34);opacity:0}}
+@keyframes drumbeat {0%,16%,100%{rotate:0deg}5%{rotate:-12deg}10%{rotate:7deg}}
+@keyframes waltz {0%,100%{transform:translateY(4px) rotate(-6deg)}50%{transform:translateY(-5px) rotate(7deg)}}
+@keyframes formSeal {0%{transform:scale(.5) rotate(-17deg);opacity:0}100%{transform:none;opacity:1}}
+#modalBody:has(.medal) {text-align:center;background:radial-gradient(ellipse 70% 30% at 50% 0%,#42347399,transparent)}
+#modalBody .medal {max-width:115px;margin:auto}
+#modalBody:has(.medal) .skill-box {text-align:left}
+dialog[open] {animation:openPrize .28s cubic-bezier(.22,.85,.29,1.08)}
+@keyframes openPrize {from{transform:translateY(12px) scale(.95);opacity:.3}}
+#cutscene .medal {width:min(38svh,64vw,420px);animation:unseal .76s both;filter:drop-shadow(0 0 22px color-mix(in srgb,var(--hue) 55%,transparent))}
+#cutscene .medal-orbit {animation-duration:12s}
+#cutscene .chime {animation-delay:.45s}
+#cutscene .chime.second {animation-delay:.67s}
+#cutscene .bachi {animation:drumbeat 1.25s .34s 3}
+#cutscene .cs-demo {position:absolute;top:calc(14px + env(safe-area-inset-top));font-size:.8rem;font-weight:700;color:#fff0bf;background:#0a1535d9;border:1px solid #ffe39d69;border-radius:24px;padding:5px 14px}
+#cutscene .cs-name {text-wrap:balance}
+#cutscene[data-art=drum] .burst {background:repeating-conic-gradient(transparent 0 8deg,var(--cc) 10deg,transparent 11deg 18deg);opacity:.33}
+#cutscene[data-art=staff] .burst {background:repeating-conic-gradient(#ba79ff 0,transparent 6deg,#73ccff 13deg,transparent 19deg,#fff0a6 24deg,transparent 29deg);opacity:.36}
+#cutscene:has(.medal) .cs-rar {border-block:1px solid color-mix(in srgb,var(--cc) 42%,transparent);padding:5px 18px}
+@media(max-height:500px) {
+  #cutscene .medal {width:28svh}
+  #cutscene .cs-demo {top:6px;left:8px;font-size:.67rem}
+}
+.roller.spinning .crest::after {content:"";position:absolute;inset:-2%;border:2px solid #fff9;border-top-color:#ffdfa7;border-bottom-color:#78daff;border-inline-color:transparent;border-radius:50%;animation:chargeWheel var(--duration) cubic-bezier(.19,.4,.45,1)}
+@keyframes chargeWheel {0%{transform:rotate(0) scale(.82);opacity:0}18%{opacity:1}100%{transform:rotate(540deg) scale(1.2);opacity:.86}}
+.roller.pop .roll-meta {animation:riseResult .44s .09s both}
+@keyframes riseResult {from{opacity:0;transform:translateY(6px)}}
+.recent li:first-child {animation:riseResult .33s both}
+@media(prefers-reduced-motion:reduce){
+  .chime,.roller.spinning .crest::after {display:none}
+  .medal,.medal-orbit,.bachi,.wand-orb,#cutscene .medal,#cutscene .bachi {animation:none}
+}
+@media(min-width:741px) and (max-height:795px){
+  .journal-top {padding:7px 14px;margin-bottom:10px}
+  .journal-top .collection {width:44px}
+  .journal-page {padding:12px 16px}
+  .spotlight .medal {width:min(90%,144px)}
+  .prize-copy {padding-block:12px}
+  .drum-track {padding:9px 0}
+  .milestones {margin:3px 0}
+}
+
+/* 新称号の展示と、装備に応じて変わるロール画面 */
+.roller:has(.medal) .crest {display:none}
+.roller>.medal {width:var(--gem)}
+.roller.spinning>.medal {animation:windup var(--duration) both}
+.roller.pop>.medal {animation:bloom .62s ease-out}
+#titleFilters [data-f=debut]:not([aria-pressed=true]) {color:#ffdf92;border-color:#ffcf7b70}
+#titleGrid:has(.debut-card) {grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr))}
+.tcard.debut-card {padding:14px;display:flex;flex-direction:column;align-items:center;gap:5px;isolation:isolate;text-align:center;opacity:1;transition:transform .22s;border-color:color-mix(in srgb,var(--tc) 47%,transparent);background:radial-gradient(ellipse at top,color-mix(in srgb,var(--tc) 20%,#112442),#070f27ed 75%)}
+.debut-card::before {display:none}
+.debut-card .medal {width:110px;margin:0 0 8px}
+.debut-card .chime {display:none}
+.debut-card.locked .nm {color:#fff}
+.debut-card .od {color:var(--tc)}
+.debut-card .src {font-size:.72rem;color:#c3d4ee}
+.debut-card .ct {position:absolute}
+.debut-card .eq {align-self:center}
+@media(hover:hover){.debut-card:hover {transform:translateY(-3px)}}
+@media(max-width:600px) {
+  #titleGrid:has(.debut-card) {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .debut-card .medal {width:88px}
+  .debut-card .nm {font-size:.92rem}
+  .debut-card .od {font-size:.73rem}
+  .tcard.debut-card {padding:10px 5px}
+}
+
+.card-star {position:absolute;top:8px;left:10px;font-size:.78rem;font-weight:900;color:var(--tc)}
+@media(max-width:520px) {
+  #titleFilters {display:grid;grid-template-columns:repeat(6,auto);gap:4px}
+  #titleFilters button {font-size:clamp(.65rem,3vw,.8rem);padding:7px 3px;white-space:nowrap}
+  .debut-card .src {text-wrap:balance}
+  .card-star {top:5px;left:6px;font-size:.7rem}
+}

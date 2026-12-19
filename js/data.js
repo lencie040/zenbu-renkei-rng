@@ -141,6 +141,11 @@ const RAW = [
   ['kt4', '全良の求道者', 600000, 'spd', 'pierce', '全良一閃', { game: 'kasane', pas: ['crit', 10], cond: 'いずれかの譜面で全良以上' }],
   ['kt7', '金の段位', 2000000, 'tank', 'counter', '金色の構え', { game: 'kasane', pas: ['def', 20], cond: 'いずれかの段位で金合格' }],
   ['kt5', '全特良の神', 8000000, 'atk', 'multi', '全特良ラッシュ', { game: 'kasane', pas: ['atk', 25], cond: 'いずれかの譜面で全特良' }],
+  ['kt10', '八星の鼓手', 1000000, 'bal', 'strike', '八重の轟打', { game:'kasane', stars:8, accent:'#69f9e7', pas:['def',18], d:'八つの星が、最初の一打を待っている。' }],
+  ['kt11', '九天の奏者', 2000000, 'spd', 'multi', '九天連奏', { game:'kasane', stars:9, accent:'#78beff', pas:['spd',20], d:'走る音符を追い越し、晴れた空へ響かせる。' }],
+  ['kt12', '十星の雷鳴', 5000000, 'atk', 'stun', '雷鼓の波動', { game:'kasane', stars:10, accent:'#c3a0ff', pas:['crit',15], d:'ひとたび打てば、空気さえ一拍止まる。' }],
+  ['kt13', '十一夜の残響', 10000000, 'bal', 'drain', '月影返し', { game:'kasane', stars:11, accent:'#ff8aad', pas:['atk',24], d:'夜を渡った残響が、奏者の力となって帰ってくる。' }],
+  ['kt14', '十二天の鼓神', 30000000, 'atk', 'execute', '終曲・天地一閃', { game:'kasane', stars:12, accent:'#ffda75', pas:['atk',35], d:'一音も欠けなかった夜。十二の星が一斉に鳴る。' }],
   // 全界軌跡
   ['zk1', '軌跡の新人', 2000, 'bal', 'strike', 'はじめの一歩', { game: 'zukan', cond: '全界軌跡でガチャを1回引く' }],
   ['zk2', '引き寄せる者', 40000, 'bal', 'gamble', '天井突破', { game: 'zukan', cond: 'ガチャを累計300回引く' }],
@@ -163,6 +168,7 @@ const RAW = [
   ['pk3', '乗客30万人の鉄道王', 800000, 'bal', 'multi', '満員電車', { game: 'pokapoka', pas: ['coin', 15], cond: '累計乗客30万人' }],
   ['pk7', '億万長者の鉄道会社', 1500000, 'bal', 'gamble', '株主総会', { game: 'pokapoka', pas: ['coin', 25], cond: '資金10億円以上' }],
   ['pk4', '伝説の鉄道会社', 9000000, 'atk', 'pierce', 'リニア特急', { game: 'pokapoka', pas: ['spd', 20], cond: 'すべての目標を達成' }],
+  ['pk8', '百万人の車掌', 12000000, 'tank', 'guard', '銀河の環状線', { game:'pokapoka', cond:'累計乗客が100万人に到達', accent:'#89e7bf', pas:['def',28] }],
   // 駅読みダッシュ
   ['ey1', '駅名ビギナー', 1500, 'bal', 'strike', '駅名コール', { game: 'ekiyomi', cond: '駅読みダッシュを1回遊ぶ' }],
   ['ey2', 'パーフェクト乗車', 25000, 'spd', 'multi', '各駅停車', { game: 'ekiyomi', cond: 'いずれかのモードで10問全問正解' }],
@@ -179,6 +185,7 @@ const RAW = [
   ['rp8', 'みんな推し', 900000, 'bal', 'heal', '着せ替え', { game: 'rpg', pas: ['regen', 3], cond: '50人のキャラで遊ぶ' }],
   ['rp4', '塔の覇者', 2000000, 'tank', 'counter', '試練の塔', { game: 'rpg', pas: ['def', 15], cond: '試練の塔30階を突破' }],
   ['rp5', '全界の覇者', 20000000, 'atk', 'pierce', '覇者の剣', { game: 'rpg', pas: ['atk', 30], cond: 'Lv100に到達' }],
+  ['rp9', '王を狩る者', 6000000, 'atk', 'rage', '五十王の闘志', { game:'rpg', cond:'ボスを累計50体撃破', accent:'#ff9172', pas:['atk',18] }],
   // Super Feather
   ['sf1', '羽ばたき初心者', 1500, 'spd', 'multi', 'ぱたぱた', { game: 'feather', cond: '1曲遊んで記録を残す' }],
   ['sf6', '羽ばたき常連', 40000, 'spd', 'rage', '大空の常連', { game: 'feather', cond: '20譜面以上で記録を残す' }],
@@ -186,6 +193,7 @@ const RAW = [
   ['sf3', 'ALL PERFECT', 800000, 'spd', 'stun', 'パーフェクト・グライド', { game: 'feather', pas: ['spd', 12], cond: 'いずれかの譜面でALL PERFECT' }],
   ['sf5', '十の翼', 900000, 'spd', 'multi', '十連フェザー', { game: 'feather', pas: ['crit', 10], cond: '10譜面以上でFULL COMBO' }],
   ['sf4', 'ALL PERFECT+', 10000000, 'atk', 'pierce', '至高の羽', { game: 'feather', pas: ['crit', 20], cond: 'いずれかの譜面でALL PERFECT+' }],
+  ['sf7', '白羽の指揮者', 7500000, 'spd', 'pierce', '白翼光線', { game:'feather', cond:'5譜面でAP以上を達成', accent:'#85dbff', pas:['crit',14] }],
   // 全界軌跡AT
   ['at1', '軌跡の継承者', 2000, 'bal', 'strike', '継承の一撃', { game: 'at', cond: '全界軌跡ATを始める' }],
   ['at2', 'ステージ踏破者', 70000, 'bal', 'multi', '踏破の連撃', { game: 'at', cond: '20ステージをクリア' }],
@@ -201,6 +209,7 @@ const RAW = [
   ['dg7', '熟練探検家', 700000, 'bal', 'multi', '踏破の記録', { game: 'dungeon', pas: ['crit', 8], cond: 'ダンジョンを50回クリア' }],
   ['dg4', 'ガチ勢探検家', 2500000, 'atk', 'burn', 'ガチの炎', { game: 'dungeon', pas: ['atk', 15], cond: 'Lv6難易度でいずれかのダンジョンをクリア' }],
   ['dg5', '全界の果てを見た者', 7000000, 'bal', 'pierce', '果ての光', { game: 'dungeon', pas: ['crit', 15], cond: '全界の果てをクリア' }],
+  ['dg8', '迷宮の道しるべ', 8000000, 'bal', 'heal', '帰還の灯火', { game:'dungeon', cond:'ダンジョンを累計100回クリア', accent:'#c593ff', pas:['regen',5] }],
   // C組ガチャ
   ['cc1', 'C組の新入生', 1500, 'bal', 'gamble', '入学ガチャ', { game: 'cclass', cond: 'C組ガチャを1回引く' }],
   ['cc2', 'C組の常連', 50000, 'bal', 'multi', '十連', { game: 'cclass', cond: '累計200回引く' }],
@@ -226,6 +235,7 @@ const RAW = [
   ['pp1', 'プチプラ鑑定士', 5000, 'bal', 'weaken', 'プチプラ鑑定', { game: 'petit', only: ['Lencie'], cond: 'プチプラ武器ランクを開く' }],
   ['pp3', '武器コレクター', 200000, 'atk', 'multi', '武器庫', { game: 'petit', only: ['Lencie'], cond: '武器を30個以上所持' }],
   ['pp2', '武器ランクの支配者', 2000000, 'atk', 'pierce', 'ランク外の一撃', { game: 'petit', only: ['Lencie'], pas: ['atk', 20], cond: '武器の8割以上を所持' }],
+  ['pp4', '夢追う星詠み', 10000000, 'atk', 'multi', '群星のパレード', { game:'petit', only:['Lencie'], cond:'夢追う群星のステッキ（完全体）を所持', accent:'#ffb5e6', pas:['crit',18], d:'完成したステッキをひと振り。小さな星たちが銀河を描く。' }],
   // オリキャラTCG（連携コード）
   ['tc1', 'デュエリスト', 2000, 'bal', 'gamble', 'ドロー！', { game: 'tcg', cond: 'TCGで1回対戦する' }],
   ['tc3', 'パック開封師', 60000, 'bal', 'gamble', '開封の儀', { game: 'tcg', cond: 'パックを50個開ける' }],
@@ -249,7 +259,8 @@ export const TITLES = RAW.map(([id, name, n, shape, skill, skillName, x = {}]) =
   return {
     id, name, n, shape, tier,
     skill: { type: skill, name: skillName, cd: SKILL_TYPES[skill].cd, p: skillParams(skill, tier) },
-    area: x.area || null, game: x.game || null, cond: x.cond || '', only: x.only || null,
+    area: x.area || null, game: x.game || null, cond: x.stars ? `★${x.stars}以上の譜面で全良以上` : x.cond || '', only: x.only || null,
+    stars: x.stars || 0, accent: x.accent || null,
     passive: x.pas ? { type: x.pas[0], v: x.pas[1] } : null, desc: x.d || '',
   };
 });

@@ -1,10 +1,13 @@
 // 山と湖はリサイズ時だけ描く。奥から手前へ、同じ種で地形を再生成。
-export function paintSky(canvas) {
-  const g = canvas.getContext('2d');
+export function paintSky(backdrop) {
+  const canvas = document.createElement('canvas');
+  const g = canvas.getContext('2d', {alpha:false,willReadFrequently:true});
+  let nextFrame=0, url;
   if (!g) return;
   const tau = Math.PI * 2;
   function draw() {
     const w = innerWidth, h = innerHeight, scale = Math.min(devicePixelRatio, 1.6, 2300 / w);
+    if (!w || !h) return;
     canvas.width = w * scale; canvas.height = h * scale; g.scale(scale, scale);
     let seed = 97;
     const random = () => ((seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296);
@@ -125,6 +128,16 @@ export function paintSky(canvas) {
       }
       g.restore();
     }
+    // 静止した背景は画像として保持し、WebGLと同じ描画面を取り合わないようにする。
+    const frame=++nextFrame;
+    canvas.toBlob(blob=>{
+      if(!blob || frame!==nextFrame) return;
+      const previous=url;
+      url=URL.createObjectURL(blob);
+      backdrop.src=url;
+      if(previous) URL.revokeObjectURL(previous);
+      canvas.width=canvas.height=1;
+    });
   }
   let timer; requestAnimationFrame(draw);
   window.addEventListener('resize',()=>{clearTimeout(timer);timer=setTimeout(draw,130);});

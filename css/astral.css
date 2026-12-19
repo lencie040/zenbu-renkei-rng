@@ -137,12 +137,12 @@ body[data-tab=roll] #sky::before {content:"";position:absolute;inset:0;z-index:1
 #cutscene .crest {width:min(30svh,55vw,350px);animation:unseal .85s cubic-bezier(.16,.82,.31,1) both}
 #cutscene.big .crest {width:min(37svh,64vw);filter:drop-shadow(0 0 28px var(--cc))}
 #cutscene.big .orbit {animation-duration:6s}
-#cutscene .burst {inset:auto;z-index:-2;top:36%;left:50%;translate:-50% -50%;width:140vmax;aspect-ratio:1;background:repeating-conic-gradient(transparent 0 6deg,var(--cc) 7deg,transparent 11deg 16deg);opacity:.23;mask:radial-gradient(closest-side,transparent 7%,black 24%,transparent 80%);animation-duration:30s}
+#cutscene .burst {position:absolute;inset:auto;z-index:-2;top:36%;left:50%;translate:-50% -50%;width:140vmax;aspect-ratio:1;background:repeating-conic-gradient(transparent 0 6deg,var(--cc) 7deg,transparent 11deg 16deg);opacity:.23;mask:radial-gradient(closest-side,transparent 7%,black 24%,transparent 80%);animation:spin 30s linear infinite}
 #cutscene.big .burst {opacity:.45}
 #cutscene.big::before,#cutscene.big::after {content:"";position:absolute;z-index:-1;width:72vmin;aspect-ratio:1;border:1px solid var(--cc);border-radius:50%;box-shadow:0 0 28px var(--cc),inset 0 0 22px var(--cc);animation:pulseout 2.4s .5s ease-out infinite both}
 #cutscene.big::after {animation-delay:1.4s}
 @keyframes pulseout {from{transform:scale(.38);opacity:.66}to{transform:scale(1.8);opacity:0}}
-#cutscene .flash {background:radial-gradient(closest-side at 50% 35%,#fff,var(--cc) 15%,transparent 75%);animation:glimmer .72s .36s both}
+#cutscene .flash {position:absolute;inset:0;background:radial-gradient(closest-side at 50% 35%,#fff,var(--cc) 15%,transparent 75%);animation:glimmer .72s .36s both}
 @keyframes glimmer {0%,100%{opacity:0}22%{opacity:.68}}
 @keyframes unseal {from{transform:scale(.12) rotate(-80deg)}55%{transform:scale(1.22) rotate(4deg)}to{transform:none}}
 #cutscene .shard {animation-duration:1.55s;z-index:-1}

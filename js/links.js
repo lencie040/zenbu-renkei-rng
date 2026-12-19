@@ -1,7 +1,10 @@
 // 連携：ほかのゲームの保存データを読んで、抽選に加える称号を決める
 // lencie040.github.io 上のゲームは同じドメインなので localStorage をそのまま読める。
 // claude.ai のアーティファクトは別ドメインなので「連携コード」で受け取る。
-import { TITLES, GAME } from './data.js';
+import { TITLES, GAME } from './data.js?v=1.3.0';
+import { fullMarks } from './achievements.js';
+
+const drumTitles = TITLES.filter(t => t.game === 'kasane' && t.stars);
 
 const J = (k) => { try { const v = localStorage.getItem(k); return v == null ? null : JSON.parse(v); } catch { return null; } };
 const keysWith = (prefix) => { const out = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(prefix)) out.push(k); } } catch { /* 読めない環境 */ } return out; };
@@ -16,6 +19,7 @@ const add = (t, cond, id) => { if (cond) t.push(id); };
 export const SCANNERS = {
   kasane() {
     const best = J('kt.best') || {}, played = J('kt.played') || {}, dan = J('kt.danBest') || {}, senki = J('kt.senki') || {};
+    const marks = fullMarks(best);
     const crowns = Object.values(best).map((b) => b && b.crown).filter(Boolean);
     const has = (list) => crowns.some((c) => list.includes(c));
     const plays = Object.values(played).reduce((s, p) => s + n(p && p.n), 0);
@@ -31,7 +35,8 @@ export const SCANNERS = {
     add(t, has(['zenryo', 'zentoku']), 'kt4');
     add(t, Object.values(dan).includes('gold'), 'kt7');
     add(t, has(['zentoku']), 'kt5');
-    return { found, t, info: found ? `演奏 ${fmt(plays)}回・フルコンボ以上 ${fc}譜面・段位 ${Object.keys(dan).length}・戦記 ${fmt(n(senki.kills))}体` : '' };
+    for (const title of drumTitles) add(t, marks.highest >= title.stars, title.id);
+    return { found, t, ...marks, info: found ? `演奏 ${fmt(plays)}回・フルコンボ以上 ${fc}譜面・段位 ${Object.keys(dan).length}・戦記 ${fmt(n(senki.kills))}体` : '' };
   },
   zukan() {
     const g = J('oc_game');
@@ -73,6 +78,7 @@ export const SCANNERS = {
     add(t, pax >= 300000, 'pk3');
     add(t, money >= 1e9, 'pk7');
     add(t, goal >= 27, 'pk4');
+    add(t, pax >= 1000000, 'pk8');
     return { found: true, t, info: `駅 ${st}・列車 ${tr}・目標 ${goal}/27・累計乗客 ${fmt(pax)}人` };
   },
   ekiyomi() {
@@ -101,6 +107,7 @@ export const SCANNERS = {
     add(t, used >= 50, 'rp8');
     add(t, n(st.towerBest) >= 30, 'rp4');
     add(t, lv >= 100, 'rp5');
+    add(t, n(st.bossKills) >= 50, 'rp9');
     return { found: true, t, info: `Lv${lv}・撃破 ${fmt(n(st.kills))}・ボス ${n(st.bossKills)}・塔 ${n(st.towerBest)}階・世界線 ${visited}` };
   },
   feather() {
@@ -113,6 +120,7 @@ export const SCANNERS = {
     add(t, recs.some((r) => r.ap || r.app), 'sf3');
     add(t, fc >= 10, 'sf5');
     add(t, recs.some((r) => r.app), 'sf4');
+    add(t, recs.filter(r => r.ap || r.app).length >= 5, 'sf7');
     return { found: true, t, info: `記録 ${recs.length}譜面・FC ${fc}・AP ${recs.filter((r) => r.ap || r.app).length}` };
   },
   at() {
@@ -140,6 +148,7 @@ export const SCANNERS = {
     add(t, n(st.clears) >= 50, 'dg7');
     add(t, Object.values(cl).some((d) => d && d[6]), 'dg4');
     add(t, cl.end, 'dg5');
+    add(t, n(st.clears) >= 100, 'dg8');
     return { found: true, t, info: `踏破 ${Object.keys(cl).length}ダンジョン・クリア ${n(st.clears)}回・仲間 ${roster}` };
   },
   cclass() {
@@ -195,6 +204,6 @@ export function readLinkCode(code) {
   let data;
   try { data = JSON.parse(b64d(body)); } catch { throw new Error('コードの中身が読めません'); }
   const valid = new Set(TITLES.filter((t) => t.game === game).map((t) => t.id));
-  const t = (Array.isArray(data.t) ? data.t : []).filter((id) => valid.has(id));
+  const t = [...new Set((Array.isArray(data?.t) ? data.t : []).filter((id) => valid.has(id)))];
   return { game, t };
 }

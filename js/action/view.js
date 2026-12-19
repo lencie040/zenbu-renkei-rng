@@ -1,12 +1,13 @@
 // 3Dアクションバトルの見た目と操作（Three.js）
 import * as THREE from '../../vendor/three.module.min.js';
-import { createArt, dressUnit } from './art.js';
-import { icon, scatter } from '../astral.js';
-import { SKILL_TYPES } from '../data.js';
+import { createArt, dressUnit } from './art.js?v=1.3.0';
+import { icon, scatter } from '../astral.js?v=1.3.0-2';
+import { SKILL_TYPES, TITLES, TITLE } from '../data.js?v=1.3.0';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Math.floor(n || 0).toLocaleString('ja-JP');
 const SKILL_ICON = { strike: '💥', multi: '✨', pierce: '⚡', drain: '🩸', heal: '💚', guard: '🛡', burn: '🔥', stun: '💫', rage: '😤', weaken: '☠', execute: '🗡', gamble: '🎲', counter: '↩' };
+const signatureSkills = new Map(TITLES.filter(t => t.accent).map(t => [t.skill.name,t]));
 const SKILL_COLOR = { strike: 0xffd36b, multi: 0x8ad8ff, pierce: 0xfff1a8, drain: 0x7dff9a, heal: 0x7dff9a, guard: 0x6bb8ff, burn: 0xff7a3d, stun: 0xffe14d, rage: 0xff5a5a, weaken: 0xb97bff, execute: 0xff4d6d, gamble: 0xffcb3d, counter: 0xff9a3d };
 
 // cfg: { world, mode, area, me: {name,title,tier,sub}, foeLabel, colorOf, auto, onAuto, onExit, onEnd, sfx, room }
@@ -73,7 +74,7 @@ export function openArena(root, cfg) {
     let height = 2;
     const sh = new THREE.Mesh(shadowGeo, shadowMat); sh.rotation.x = -Math.PI / 2; sh.position.y = 0.02; sh.scale.setScalar(u.r * 5.8); root3.add(sh);
     const vis = { u, root: root3, body, height };
-    const tint = u.kind === 'hero' ? tierColor(u.isMe ? cfg.me.tier : u.f.tier || 0)
+    const tint = u.kind === 'hero' ? new THREE.Color(TITLE[u.f.titleId]?.accent || tierColor(u.isMe ? cfg.me.tier : u.f.tier || 0))
       : new THREE.Color(art.light).offsetHSL(u.minion ? .08 : -.07, -.1, -.1);
     height = dressUnit(vis, art, tint, keep, reduced);
     if (!u.isMe) {
@@ -156,6 +157,32 @@ export function openArena(root, cfg) {
     m.position.set(x,y,z);m.quaternion.copy(camera.quaternion);
     addFx(m,life,(_,k)=>{m.material.opacity=1-k;m.scale.setScalar(.7+k);});
   }
+  // 譜面の星数と同じ数の光を波紋に乗せる。ステッキは星を螺旋状に舞い上げる。
+  function signatureFx(e, title) {
+    if (reduced) return;
+    const n = title.stars || 16, staff = title.id === 'pp4';
+    const vertices = new THREE.BufferAttribute(new Float32Array(n*3),3);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position',vertices);
+    const stars = new THREE.Points(geo,new THREE.PointsMaterial({
+      color:title.accent,map:art.glow,transparent:true,size:.88,depthWrite:false,blending:THREE.AdditiveBlending
+    }));
+    stars.position.set(e.x,.25,e.z);stars.frustumCulled=false;
+    addFx(stars,.78,(_,k)=>{
+      const radius = staff ? 1.7-.85*k : .4 + 2.8*(1-(1-k)**3);
+      for(let i=0;i<n;i++){
+        const a = Math.PI*2*i/n + k*(staff?4:1.2);
+        const y = staff ? 3*k + i%3*.4 : .3+Math.sin(k*Math.PI)*.55;
+        vertices.setXYZ(i,radius*Math.sin(a),y,radius*Math.cos(a));
+      }
+      vertices.needsUpdate=true; stars.material.opacity=1-k*k;
+    });
+    if(title.stars) {
+      ringFx(e.x,e.z,2.7,title.accent,.36);
+      ringFx(e.x,e.z,2.7,title.accent,.63);
+      if(e.id===meU.id) cfg.sfx?.drum?.(title.stars);
+    }
+  }
   const TELE = new Map();
   function onEvent(e) {
     const v = e.id != null ? VIS.get(e.id) : null;
@@ -189,7 +216,9 @@ export function openArena(root, cfg) {
         break;
       }
       case 'cast': {
-        const col = SKILL_COLOR[e.skill] || 0xffffff;
+        const title = signatureSkills.get(e.name);
+        const col = title?.accent || SKILL_COLOR[e.skill] || 0xffffff;
+        if (title?.stars || title?.id === 'pp4') signatureFx(e,title);
         if(v?.u.isMe) cfg.sfx?.cast?.();
         glint(e.x,1.35,e.z,col,3.6,.34);
         if (v) { v.cast = 0.3; popText(e.name, v, '#' + new THREE.Color(col).getHexString()); }

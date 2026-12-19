@@ -2,14 +2,17 @@
 import {
   USERS, RARITY, TITLES, TITLE, GAMES, GAME, AREAS, AREA, TREE, NODE, POTIONS, ROMAN,
   SKILL_TYPES, PASSIVES, SHAPES, titleStats, dupCoins, BASE_ROLL_TIME, skillParams,
-} from './data.js';
-import { scanAll, readLinkCode, signOf, b64e, b64d } from './links.js';
-import { playerFighter, fighterPower, enemyFighter } from './battle.js';
+} from './data.js?v=1.3.0';
+import { parseStaffRow, refreshLevels } from './achievements.js';
+import { journal } from './journal.js';
+import { medal } from './festival.js';
+import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.3.0';
+import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.3.0';
 import { PvpLink } from './net.js';
 
-import { crest, scatter, initArt, icon } from './astral.js';
+import { crest, scatter, initArt, icon } from './astral.js?v=1.3.0-2';
 initArt();
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -122,6 +125,9 @@ const sfx = (() => {
       seq.forEach((n, i) => tone(hz(55 + n), 0.6, 'triangle', 0.06, 0.35 + i * 0.09));
       tone(hz(43), 1.4, 'sine', 0.12, 0.3);
     },
+    drum: stars => {
+      for (let i = 0; i < stars-6; i++) tone(i%2?110:88,.19,'sine',.14,.1+i*.13);
+    },
     buy: () => [0, 7, 12].forEach((n, i) => tone(hz(76 + n), 0.2, 'triangle', 0.07, i * 0.07)),
     hit: () => { tone(118, 0.13, 'triangle', 0.1); tone(68, 0.15, 'sine', .09); },
     slash: (fin) => { tone(fin ? 410 : 640, .09, 'triangle', .045); tone(285, .08, 'triangle', .04, .03); },
@@ -190,6 +196,8 @@ function logout() {
 let buffTimer = 0;
 function start(user) {
   USER = user; SV = loadSave(user); PAUSED = false;
+  journalGame = 'kasane'; drumId = null;
+  $('#linkBody').replaceChildren();
   claimTab();
   $('#login').hidden = true; $('#app').hidden = false;
   if (!areaOpen(SV.area)) SV.area = 'grass';
@@ -208,8 +216,15 @@ function applyTheme() {
 }
 
 // ================= 連携 =================
-function rescan(quiet) {
+function rescan(quiet, refreshed = false) {
+  if (PAUSED || !SV) return [];
+  const previous = LINKSCAN;
   LINKSCAN = scanAll();
+  if (!refreshed && LINKSCAN.kasane?.perfect > 0) {
+    refreshLevels(!quiet).then(ok => {
+      if (ok && SV && !PAUSED) rescan(true, true);
+    });
+  }
   const added = [];
   for (const g of GAMES) {
     const r = LINKSCAN[g.id];
@@ -223,17 +238,18 @@ function rescan(quiet) {
   if (added.length) {
     save();
     const games = [...new Set(added.map((id) => GAME[TITLE[id].game].name))];
-    toast(`🔗 <b>${esc(games.join('・'))}</b> と連携！<br>抽選に ${added.map((id) => `<b class="t${TITLE[id].tier}">「${esc(TITLE[id].name)}」</b>`).join(' ')} が追加されました`, '#52b0ff');
+    toast(`✦ <b>${esc(games.join('・'))}</b><br>連携称号 ${added.length}種を抽選に追加しました`, '#83e9ff');
   } else if (!quiet) toast('新しく連携できる記録はありませんでした');
-  if (currentTab === 'link') renderLink();
-  if (currentTab === 'titles') renderTitles();
+  if (currentTab === 'link' && (added.length || !quiet || JSON.stringify(previous)!==JSON.stringify(LINKSCAN))) renderLink();
+  if (currentTab === 'titles' && added.length) renderTitles();
   return added;
 }
 function importLinkCode(code) {
   let r;
   try { r = readLinkCode(code); } catch (e) { toast('⚠️ ' + esc(e.message), '#ff6b7d'); return false; }
   const g = GAME[r.game];
-  if (g.only && !g.only.includes(USER)) { toast(`🔒 ${esc(g.name)}の称号は ${g.only.join('・')} 専用です`, '#ff5c95'); return false; }
+  if (g.only && !g.only.includes(USER)) { toast(`🔒 ${esc(g.name)}の称号は ${g.only.join('・')} 専用です。設定からログアウトして切り替えてください。`, '#ff5c95'); return false; }
+  journalGame = r.game;
   const list = SV.linked[r.game] || (SV.linked[r.game] = []);
   const added = r.t.filter((id) => !list.includes(id));
   list.push(...added);
@@ -241,14 +257,18 @@ function importLinkCode(code) {
   save();
   if (added.length) toast(`🔗 <b>${esc(g.name)}</b> と連携！<br>${added.map((id) => `<b class="t${TITLE[id].tier}">「${esc(TITLE[id].name)}」</b>`).join(' ')} が抽選に追加されました`, '#52b0ff');
   else toast(`${esc(g.name)}：新しく追加される称号はありませんでした`);
-  if (currentTab === 'link') renderLink();
+  if (currentTab === 'link') renderLink(true);
+  if (currentTab === 'titles') renderTitles();
   return true;
 }
 function handleHashLink() {
   const m = location.hash.match(/link=([^&]+)/);
   if (!m) return;
+  let code;
+  try { code = decodeURIComponent(m[1]); } catch { return; }
+  const ok = importLinkCode(code);
+  if (!ok && code.startsWith('ZRNG1-petit-') && USER !== 'Lencie') return;
   history.replaceState(null, '', location.pathname + location.search);
-  importLinkCode(decodeURIComponent(m[1]));
 }
 addEventListener('hashchange', () => { if (SV) handleHashLink(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && SV) rescan(true); });
@@ -259,7 +279,11 @@ function updateHeader() {
   if (!SV) return;
   $('#meName').innerHTML = `<span style="color:${USER_COLOR[USER]}">●</span> ${esc(dispName(USER))}`;
   $('#meArea').textContent = '✦ ' + AREA[SV.area].name;
-  $('#hCoins').textContent = fmt(SV.coins);
+  const coins = $('#hCoins');
+  if (coins.textContent !== fmt(SV.coins) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    coins.parentElement.animate([{transform:'scale(1)'},{transform:'scale(1.08)',borderColor:'#ffdb7e',backgroundColor:'#ffdb7e33'},{transform:'scale(1)'}],{duration:380});
+  }
+  coins.textContent = fmt(SV.coins);
   const luck = luckFor(SV.rolls + 1);
   $('#hLuck').textContent = Math.round(luck * 100) + '%';
   $('.chip.luck').classList.toggle('boosted', luck > treeLuck() + 1e-9);
@@ -299,6 +323,14 @@ let rolling = false, autoOn = false, autoTimer = 0, cutBusy = false, cutSkip = n
 function renderRoll() {
   const main = TITLE[SV.equip[0]], sub = has('sub') ? TITLE[SV.equip[1]] : null;
   const aura = $('#aura');
+  const roller=$('#roller'), last=roller.querySelector('.medal');
+  if (last?.dataset.title !== (main?.accent ? main.id : undefined)) {
+    last?.remove();
+    if(main?.accent) {
+      roller.insertAdjacentHTML('afterbegin',medal(main));
+      roller.querySelector('.medal').dataset.title=main.id;
+    }
+  }
   if (main) {
     aura.className = 'aura t' + main.tier; aura.textContent = main.name;
     $('#auraSub').innerHTML = `${odds(main.n)}・${RARITY[main.tier].name}${sub ? `　＋サブ <b class="t${sub.tier}">${esc(sub.name)}</b>` : ''}　戦闘力 ${fmt(fighterPower(myFighter()))}`;
@@ -323,7 +355,14 @@ $('#areaSwitch').addEventListener('click', (e) => {
 });
 function pick(luck) {
   const P = pool();
-  for (const t of P) if (Math.random() < Math.min(1, luck / t.n)) return t;
+  // 全界級以上は共有の乱数軸で各称号に luck/N の区間を確保する。
+  let draw = Math.random();
+  for (const t of P) {
+    if (t.n >= 1_000_000) {
+      draw -= luck / t.n;
+      if (draw < 0) return t;
+    } else if (Math.random() < Math.min(1, luck / t.n)) return t;
+  }
   return P[P.length - 1];
 }
 function spin(dur) {
@@ -376,26 +415,30 @@ async function doRoll() {
   if (!BT && currentTab === 'roll') scatter(roller, res.tier);
   name.textContent = res.name; name.className = 'roll-name t' + res.tier;
   $('#rollMeta').innerHTML = `${isNew ? '<span class="new">NEW</span>' : ''}${odds(res.n)}・${RARITY[res.tier].name}${coins ? `　<span class="coin">+${fmt(coins)} 🪙</span>` : ''}${luck >= 2 * treeLuck() && has('lucky10') && rollNo % 10 === 0 ? '　🔟ラッキー' : ''}`;
-  const cinematic = res.n >= SV.settings.cutMin && !document.hidden && !BT && !modal.open;
-  if (!cinematic && !BT) sfx.reveal(res.tier);
+  const cinematic = !cutBusy && res.n >= SV.settings.cutMin && !document.hidden && !BT && !modal.open;
+  if (!cinematic && !BT && !cutBusy) sfx.reveal(res.tier);
   save(); updateHeader(); renderRecent();
   if (equippedNow) { renderRoll(); if (SV.recent.length > 1) toast(`<b class="t${res.tier}">「${esc(res.name)}」</b>を装備しました`, colorOf(res.tier)); }
   if (currentTab !== 'roll' && res.tier >= 2) toast(`🎲 <b class="t${res.tier}">${esc(res.name)}</b>（${odds(res.n)}）${isNew ? ' NEW!' : ''}`, colorOf(res.tier));
   if (currentTab === 'titles') renderTitles();
+  if (currentTab === 'link' && isNew && res.game) renderLink();
   if (cinematic) await cutscene(res, isNew);
   rolling = false; updateRollBtn();
   if (autoOn) autoTimer = setTimeout(doRoll, document.hidden ? 50 : 220);
 }
-function cutscene(t, isNew) {
+function cutscene(t, isNew, preview = false) {
   return new Promise((resolve) => {
     cutBusy = true;
     const el = $('#cutscene');
-    el.style.setProperty('--cc', colorOf(t.tier));
+    el.style.setProperty('--cc', t.accent || colorOf(t.tier));
     el.className = t.n >= 100000 ? 'big' : '';
     el.dataset.tier=t.tier;
-    el.innerHTML = `${crest()}<div class="burst"></div><div class="flash"></div><div class="cs-odds">${odds(t.n)}</div><div class="cs-name t${t.tier}">${esc(t.name)}</div><div class="cs-rar" style="color:${colorOf(t.tier)}">${RARITY[t.tier].name}${isNew ? '　NEW' : ''}</div><span class="cs-skip">タップでスキップ</span>`;
+    el.dataset.art = t.stars ? 'drum' : t.id==='pp4' ? 'staff' : '';
+    el.classList.toggle('preview',preview);
+    el.innerHTML = `${preview?'<span class="cs-demo">演出プレビュー</span>':''}${t.accent?medal(t):crest()}<div class="burst"></div><div class="flash"></div><div class="cs-odds">${odds(t.n)}</div><div class="cs-name t${t.tier}">${esc(t.name)}</div><div class="cs-rar" style="color:${colorOf(t.tier)}">${RARITY[t.tier].name}${isNew ? '　NEW' : ''}</div><span class="cs-skip">タップでスキップ</span>`;
     el.hidden = false; el.style.pointerEvents = 'auto';
     sfx.fanfare(t.tier);
+    if (t.stars) sfx.drum(t.stars);
     const bloom = setTimeout(()=>scatter(el,t.tier,true),450);
     const done = () => { if (!cutBusy) return; clearTimeout(timer); clearTimeout(bloom); el.hidden = true; el.replaceChildren(); cutBusy = false; cutSkip = null; resolve(); };
     const timer = setTimeout(done, t.n >= 100000 ? 4200 : 2700);
@@ -403,6 +446,9 @@ function cutscene(t, isNew) {
     el.onclick = () => cutSkip && cutSkip();
   });
 }
+addEventListener('keydown',e=>{
+  if (cutBusy && ['Escape','Enter',' '].includes(e.key)) { e.preventDefault(); cutSkip?.(); }
+});
 function updateRollBtn() { const b = $('#rollBtn'); b.disabled = rolling || cutBusy; b.querySelector('span').textContent = rolling ? '…' : 'ROLL'; }
 function updateAutoBtn() {
   const b = $('#autoBtn');
@@ -427,10 +473,11 @@ function renderTitles() {
   const L = linkedSet();
   const ownN = TITLES.filter((t) => SV.inv[t.id]).length, total = TITLES.filter(canHave).length;
   $('#titleCount').textContent = `所持 ${ownN} / ${total}種`;
-  const F = [['own', '所持'], ['all', 'すべて'], ['base', '基本'], ['area', 'エリア限定'], ['link', '連携']];
+  const F = [['own', '所持'], ['debut', '新登場'], ['all', 'すべて'], ['base', '基本'], ['area', 'エリア限定'], ['link', '連携']];
   $('#titleFilters').innerHTML = F.map(([k, l]) => `<button data-f="${k}" aria-pressed="${k === titleFilter}">${l}</button>`).join('');
   const list = TITLES.filter((t) => {
     if (titleFilter === 'own') return SV.inv[t.id];
+    if (titleFilter === 'debut') return t.accent && canHave(t);
     if (titleFilter === 'base') return !t.area && !t.game;
     if (titleFilter === 'area') return !!t.area;
     if (titleFilter === 'link') return !!t.game;
@@ -442,8 +489,10 @@ function renderTitles() {
     let src = '';
     if (t.game) src = (!canHave(t) ? `🔒 ${t.only.join('・')}専用・` : L.has(t.id) ? '🔗 ' : '⛓ 未連携・') + esc(GAME[t.game].name);
     else if (t.area) src = '📍 ' + esc(AREA[t.area].name);
-    return `<button class="tcard ${own ? '' : 'locked'}" data-t="${t.id}" style="--tc:${colorOf(t.tier)}">
-      ${own ? '<span class="insignia">'+icon(t.skill.type)+'</span>' : ''}
+    return `<button class="tcard ${own ? '' : 'locked'} ${titleFilter==='debut'?'debut-card':''}" data-t="${t.id}" style="--tc:${t.accent || colorOf(t.tier)}">
+      ${titleFilter==='debut'?medal(t):''}
+      ${titleFilter==='debut'&&t.stars?`<span class="card-star">★${t.stars}</span>`:''}
+      ${own && titleFilter!=='debut' ? '<span class="insignia">'+icon(t.skill.type)+'</span>' : ''}
       <span class="nm ${own ? 't' + t.tier : ''}">${esc(t.name)}</span>
       <span class="od">${odds(t.n)}・${RARITY[t.tier].name}</span>
       ${src ? `<span class="src">${src}</span>` : ''}
@@ -466,6 +515,7 @@ function openTitle(id) {
   if (t.game) where = `${GAME[t.game].name}と連携すると抽選に追加${t.cond ? `：${t.cond}` : ''}${L.has(t.id) ? '（連携済み）' : '（未連携）'}`;
   if (t.only) where += `　🔒 ${t.only.join('・')}専用`;
   openModal(`
+    ${t.accent?medal(t):''}
     <p class="m-kicker" style="color:${colorOf(t.tier)}">${RARITY[t.tier].name}・${odds(t.n)}・${SHAPES[t.shape].name}型</p>
     <h3 class="m-title t${t.tier}">${esc(t.name)}</h3>
     ${t.desc ? `<p class="m-desc">${esc(t.desc)}</p>` : ''}
@@ -473,6 +523,7 @@ function openTitle(id) {
     ${skillHTML(t.skill)}
     ${t.passive ? `<div class="skill-box"><b>パッシブ</b><small>${PASSIVES[t.passive.type](t.passive.v)}</small></div>` : ''}
     <p class="note">${esc(where)}</p>
+    ${t.accent&&canHave(t)?'<button data-demo class="btn small demo-btn">▷ 演出を見る</button>':''}
     <p class="note">所持数 ${fmt(own)}${SV.first[id] ? `・初入手 ${new Date(SV.first[id]).toLocaleDateString('ja-JP')}` : ''}</p>
     <div class="m-actions">
       ${own ? `<button class="btn primary" data-eq="0" ${SV.equip[0] === id ? 'disabled' : ''}>メインに装備</button>` : ''}
@@ -481,6 +532,7 @@ function openTitle(id) {
     </div>`);
   $('#modalBody').onclick = (e) => {
     if (e.target.closest('[data-close]')) return closeModal();
+    if (e.target.closest('[data-demo]')) { closeModal(); previewTitle(t); return; }
     const b = e.target.closest('[data-eq]'); if (!b) return;
     const slot = +b.dataset.eq;
     if (slot === 0 && SV.equip[1] === id) SV.equip[1] = SV.equip[0];
@@ -862,38 +914,56 @@ $('#potionBody').addEventListener('click', (e) => {
 });
 
 // ================= 連携画面 =================
-function renderLink() {
-  const L = linkedSet();
-  $('#linkBody').innerHTML = `<div class="games">${GAMES.map((g) => {
-    const titles = TITLES.filter((t) => t.game === g.id).sort((a, b) => a.n - b.n);
-    const locked = g.only && !g.only.includes(USER);
-    const got = titles.filter((t) => L.has(t.id)).length;
-    let status, info = '';
-    if (locked) status = `<span class="status lock">🔒 ${g.only.join('・')}専用</span>`;
-    else if (g.kind === 'local') {
-      const r = LINKSCAN[g.id] || {};
-      status = got ? `<span class="status on">連携中 ${got}/${titles.length}</span>` : r.found ? '<span class="status on">記録あり</span>' : '<span class="status off">記録なし</span>';
-      info = r.info ? esc(r.info) : 'このブラウザでまだ遊んだ記録がありません';
-    } else {
-      status = got ? `<span class="status on">連携中 ${got}/${titles.length}</span>` : '<span class="status code">連携コード</span>';
-      info = 'Claudeのアーティファクトは別の場所で動いているため、ゲーム内の「全部連携RNG」ボタンから連携します（各作品の左下にあるボタン）。連携コードを持っていれば下に貼り付けてください。';
-    }
-    return `<div class="game">
-      <div class="game-h"><h3>${esc(g.name)}</h3><a href="${g.url}" target="_blank" rel="noopener">遊ぶ ↗</a>${status}</div>
-      <p class="info">${info}</p>
-      ${titles.map((t) => {
-        const on = L.has(t.id);
-        return `<div class="lt ${on ? '' : 'off'}"><span class="mk">${on ? '✅' : '⬜'}</span><span><b class="${on ? 't' + t.tier : ''}">${esc(t.name)}</b> <span class="cd">${esc(t.cond)}</span></span><span class="od">${odds(t.n)}</span></div>`;
-      }).join('')}
-      ${g.kind === 'code' && !locked ? `<div class="row" style="margin-top:8px"><input type="text" placeholder="連携コード（ZRNG1-…）" data-code-in="${g.id}"><button class="btn small" data-code-go="${g.id}">読み込む</button></div>` : ''}
-    </div>`;
-  }).join('')}</div>`;
+let journalGame = 'kasane', drumId = null;
+async function previewTitle(title) {
+  if (cutBusy || BT || !canHave(title)) return;
+  clearTimeout(autoTimer);
+  await cutscene(title,false,true);
+  updateRollBtn();
+  if (autoOn && !rolling) { clearTimeout(autoTimer); autoTimer=setTimeout(doRoll,220); }
+}
+const linkBody = $('#linkBody');
+function renderLink(clear = false) {
+  const railTop = $('.journal-rail')?.scrollTop || 0;
+  const code = !clear && $('#link-code')?.value;
+  const staff = !clear && $('#staff-row')?.value;
+  const expanded = !clear && $('.staff-entry')?.open;
+  const focus = document.activeElement;
+  linkBody.innerHTML = journal({user:USER, L:linkedSet(), inventory:SV.inv, scans:LINKSCAN, gameId:journalGame, starId:drumId});
+  $('.journal-rail').scrollTop = railTop;
+  if (code && $('#link-code')) $('#link-code').value = code;
+  if (staff && $('#staff-row')) $('#staff-row').value = staff;
+  if (expanded && $('.staff-entry')) $('.staff-entry').open = true;
+  if (!clear && ['link-code','staff-row'].includes(focus?.id)) document.getElementById(focus.id)?.focus({preventScroll:true});
+}
+function selectGame(id) {
+  if (!GAME[id] || journalGame===id) return;
+  journalGame=id;
+  renderLink(true);
+  const active = $('.journal-rail button[aria-pressed="true"]');
+  const rail = $('.journal-rail');
+  if (active.offsetTop < rail.scrollTop || active.offsetTop+active.offsetHeight>rail.scrollTop+rail.clientHeight) rail.scrollTop=active.offsetTop;
+  if ($('.journal').getBoundingClientRect().top < 45) $('.journal').scrollIntoView({block:'start'});
 }
 $('#rescanBtn').addEventListener('click', () => rescan(false));
-$('#linkBody').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-code-go]'); if (!b) return;
-  const input = $(`[data-code-in="${b.dataset.codeGo}"]`);
-  if (importLinkCode(input.value)) input.value = '';
+linkBody.addEventListener('change',e=>{ if(e.target.matches('.game-select')) selectGame(e.target.value); });
+linkBody.addEventListener('click',e=>{
+  const b=e.target.closest('button');
+  if(!b) return;
+  const data=b.dataset;
+  if(data.game) return selectGame(data.game);
+  if(data.star){
+    drumId=data.star;renderLink();
+    $(`[data-star="${drumId}"]`).focus({preventScroll:true});
+    return;
+  }
+  if(data.detail) return openTitle(data.detail);
+  if(data.preview) return previewTitle(TITLE[data.preview]);
+  if(data.codeGo) return importLinkCode($('#link-code').value);
+  if(b.hasAttribute('data-staff') && USER==='Lencie'){
+    try { importLinkCode(makeLinkCode('petit',parseStaffRow($('#staff-row').value))); }
+    catch(err) { toast(esc(err.message),'#ff849f'); }
+  }
 });
 
 // ================= 設定 =================
