@@ -366,7 +366,8 @@ function pick(luck) {
   return P[P.length - 1];
 }
 function spin(dur) {
-  const roller = $('#roller'), name = $('#rollName'), P = pool();
+  // 回転中に出すのは下位（レア以下）だけ。上位称号がちらっと見えないように。
+  const roller = $('#roller'), name = $('#rollName'), all = pool(), low = all.filter(t => t.tier <= 2), P = low.length ? low : all;
   roller.style.setProperty('--duration', dur + 'ms');
   roller.classList.remove('revealed', 'pop'); roller.classList.add('spinning');
   $('#rollMeta').textContent = 'ロール中…';
