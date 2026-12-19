@@ -542,7 +542,7 @@ let battleMode = 'pve', pveArea = null, BT = null, LINK = null, pvpStatus = '';
 const PVP_DMG = 0.1; // 対人戦は長めに遊べるよう与ダメージを下げる
 const arenaRoot = $('#arena');
 let ARENA_MOD = null;
-const loadArena = () => (ARENA_MOD ||= Promise.all([import('./action/view.js'), import('./action/sim.js')]).then(([v, s]) => ({ ...v, ...s })).catch((e) => { ARENA_MOD = null; throw e; }));
+const loadArena = () => (ARENA_MOD ||= Promise.all([import(`./action/view.js?v=${VERSION}`), import(`./action/sim.js?v=${VERSION}`)]).then(([v, s]) => ({ ...v, ...s })).catch((e) => { ARENA_MOD = null; throw e; }));
 $('#tab-battle .seg').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-mode]'); if (!b) return;
   if (BT) { toast('戦闘中は切り替えられません'); return; }
