@@ -129,6 +129,24 @@ const RAW = [
   ['v02', '虚空の王', 50000, 'atk', 'burn', '虚無の炎', { area: 'void', pas: ['atk', 20], d: '何もない場所の、唯一の王。' }],
   ['v03', '終焉を告げる者', 750000, 'atk', 'execute', '終焉宣告', { area: 'void', pas: ['crit', 20], d: '物語の最後の1ページ。' }],
   ['v04', '零', 3000000, 'bal', 'pierce', 'ゼロ', { area: 'void', pas: ['atk', 30], d: 'すべてはここから始まり、ここで終わる。' }],
+  // --- 星雲の回廊 ---
+  ['n01', '星屑の旅人', 800, 'spd', 'multi', '星屑の雨', { area: 'nebula', d: 'ポケットいっぱいの星屑が道しるべ。' }],
+  ['n02', '星雲を泳ぐ者', 8000, 'spd', 'pierce', '流星ストローク', { area: 'nebula', pas: ['spd', 12], d: '重さのない海を、ひとかきで渡る。' }],
+  ['n03', '銀河の羅針盤', 120000, 'bal', 'weaken', '北を失う針', { area: 'nebula', pas: ['crit', 12], d: 'どの星を指しても、それが北になる。' }],
+  ['n04', '星々の産声', 1500000, 'atk', 'burn', '超新星', { area: 'nebula', pas: ['atk', 22], d: '生まれたての星は、いちばん熱い。' }],
+  ['n05', '天の川の織り手', 6000000, 'bal', 'heal', '星糸の繕い', { area: 'nebula', pas: ['regen', 8], d: '夜空のほころびを、ひと針ずつ縫い合わせる。' }],
+  // --- 深淵の時計塔 ---
+  ['d01', '時計塔の番人', 1200, 'tank', 'guard', '振り子の盾', { area: 'abyss', d: '鐘が鳴るまで、ここは誰も通さない。' }],
+  ['d02', '逆さまの秒針', 25000, 'spd', 'counter', '巻き戻し', { area: 'abyss', pas: ['spd', 14], d: '一秒前のあなたに、もう一度会いに行く。' }],
+  ['d03', '深淵を覗く者', 400000, 'atk', 'drain', '深淵の視線', { area: 'abyss', pas: ['atk', 18], d: '覗き返されていることには、まだ気づいていない。' }],
+  ['d04', '刻を喰らうもの', 4000000, 'atk', 'execute', '刻食み', { area: 'abyss', pas: ['crit', 18], d: '止まった時計の針は、すべてこれの食べ残し。' }],
+  ['d05', '永劫の振り子', 12000000, 'tank', 'stun', '永劫回帰', { area: 'abyss', pas: ['def', 30], d: '右へ、左へ。終わりは来ない。' }],
+  // --- 全界の頂 ---
+  ['z01', '頂を目指す者', 2000, 'bal', 'strike', '一歩踏み出す', { area: 'apex', d: '雲の上にも、まだ道は続いている。' }],
+  ['z02', '全界の旗手', 50000, 'atk', 'rage', '旗揚げ', { area: 'apex', pas: ['atk', 15], d: '掲げた旗の数だけ、世界がついてくる。' }],
+  ['z03', '天上の審判', 900000, 'bal', 'pierce', '天秤の光', { area: 'apex', pas: ['crit', 16], d: '頂では、運さえも裁かれる。' }],
+  ['z04', '全界の覇者', 8000000, 'atk', 'multi', '全界総攻撃', { area: 'apex', pas: ['atk', 28], d: 'すべての世界線が、この名前を知っている。' }],
+  ['z05', '全てを連携する者', 40000000, 'bal', 'gamble', '全部連携', { area: 'apex', pas: ['coin', 40], d: 'あらゆる記録が一本の糸になる。その端を握る者。' }],
 
   // --- 連携（確率は旧版の100倍レア） ---
   // 重ね太鼓
@@ -339,6 +357,27 @@ export const AREAS = [
     enemies: [['虚無の欠片', 'bal', 'drain'], ['名もなき影', 'spd', 'execute'], ['消えた称号', 'bal', 'gamble'], ['反転する光', 'spd', 'pierce'], ['終末の鐘', 'tank', 'stun'], ['虚空の眼', 'bal', 'weaken'], ['忘却の王冠', 'tank', 'counter'], ['零の使徒', 'atk', 'burn'], ['虚空の騎士', 'atk', 'multi']],
     bossE: ['虚空の主・ノーネーム', 'atk', 'execute'],
   },
+  {
+    id: 'nebula', name: '星雲の回廊', short: '星雲', m0: 16, m1: 25, boss: 34,
+    sky: ['#0a0620', '#2a0f45', '#6a2f7a'], accent: '#ff9ee8',
+    desc: '虚空の先、星が生まれる場所。星雲の称号が出る。',
+    enemies: [['星くずスライム', 'bal', 'multi'], ['彗星ウサギ', 'spd', 'pierce'], ['星座の亡霊', 'bal', 'weaken'], ['重力の渦', 'tank', 'stun'], ['流れ星の騎士', 'atk', 'execute'], ['星雲クジラ', 'tank', 'heal'], ['ブラックホールの子', 'bal', 'drain'], ['銀河ネコ', 'spd', 'gamble'], ['超新星の欠片', 'atk', 'burn']],
+    bossE: ['星雲の母・ネビュラ', 'bal', 'burn'],
+  },
+  {
+    id: 'abyss', name: '深淵の時計塔', short: '時計塔', m0: 25, m1: 38, boss: 52,
+    sky: ['#05100f', '#0e2a2a', '#3a4a2a'], accent: '#e8c070',
+    desc: '時間が底まで沈んだ塔。時と深淵の称号が出る。',
+    enemies: [['歯車ネズミ', 'spd', 'multi'], ['錆びた番兵', 'tank', 'guard'], ['逆回りの時計', 'bal', 'counter'], ['砂時計の魔女', 'bal', 'weaken'], ['鐘楼のコウモリ', 'spd', 'pierce'], ['深淵の触手', 'atk', 'drain'], ['ゼンマイ巨人', 'tank', 'stun'], ['刻限の死神', 'atk', 'execute'], ['振り子の刃', 'atk', 'strike']],
+    bossE: ['時計塔の主・クロノス', 'tank', 'stun'],
+  },
+  {
+    id: 'apex', name: '全界の頂', short: '頂', m0: 38, m1: 58, boss: 80,
+    sky: ['#1a1408', '#4a3a14', '#c8a040'], accent: '#fff1b8',
+    desc: 'すべての世界線を見下ろす最終地点。最強の称号が眠る。',
+    enemies: [['頂の守り手', 'tank', 'guard'], ['雲上の天使', 'spd', 'heal'], ['金色の獅子', 'atk', 'rage'], ['光の矢', 'spd', 'pierce'], ['審判の天秤', 'bal', 'counter'], ['全界の影', 'bal', 'drain'], ['黄金の竜', 'atk', 'burn'], ['天空の戦乙女', 'spd', 'execute'], ['頂の幻影', 'bal', 'gamble']],
+    bossE: ['全界の王・オムニス', 'atk', 'gamble'],
+  },
 ];
 export const AREA = Object.fromEntries(AREAS.map((a) => [a.id, a]));
 
@@ -367,7 +406,11 @@ export const TREE = [
   { id: 'a2', name: 'エリア：星陽ターミナル', desc: '新エリア解禁（駅の称号・敵）', cost: 600, req: ['root'], x: 4.5, y: 1, icon: '🚉', fx: { area: 'station' } },
   { id: 'a3', name: 'エリア：全界の狭間', desc: '新エリア解禁（次元の称号・敵）', cost: 5000, req: ['a2'], x: 4.5, y: 2, icon: '🌀', fx: { area: 'rift' } },
   { id: 'a4', name: 'エリア：太鼓の神殿', desc: '新エリア解禁（リズムの称号・敵）', cost: 20000, req: ['a3'], x: 4.5, y: 3, icon: '🥁', fx: { area: 'shrine' } },
-  { id: 'a5', name: 'エリア：虚空', desc: '最終エリア解禁（最もレアな称号）', cost: 80000, req: ['a4'], x: 4.5, y: 4, icon: '🌑', fx: { area: 'void' } },
+  { id: 'a5', name: 'エリア：虚空', desc: '新エリア解禁（虚無の称号）', cost: 80000, req: ['a4'], x: 4.5, y: 4, icon: '🌑', fx: { area: 'void' } },
+  { id: 'a6', name: 'エリア：星雲の回廊', desc: '新エリア解禁（星雲の称号・敵）', cost: 300000, req: ['a5'], x: 4.5, y: 5, icon: '🌌', fx: { area: 'nebula' } },
+  { id: 'a7', name: 'エリア：深淵の時計塔', desc: '新エリア解禁（時と深淵の称号・敵）', cost: 1200000, req: ['a6'], x: 4.5, y: 6, icon: '🕰️', fx: { area: 'abyss' } },
+  { id: 'a8', name: 'エリア：全界の頂', desc: '最終エリア解禁（最強の称号）', cost: 5000000, req: ['a7'], x: 4.5, y: 7, icon: '👑', fx: { area: 'apex' } },
+  { id: 'hide', name: 'ハイドロール', desc: 'ロールの表示を画面の一番上に小さく出せる（ロール画面のボタンでON/OFF）', cost: 150, req: ['q1'], x: -1, y: 2, icon: '🙈' },
   // バトル・ポーション
   { id: 'p1', name: 'ポーション I 解禁', desc: 'PvE・PvPで勝つと確率でポーションI', cost: 200, req: ['root'], x: 6, y: 1, icon: '🧪', fx: { potion: 1 } },
   { id: 'p2', name: 'ポーション II 解禁', desc: 'ポーションIIも出るようになる', cost: 2500, req: ['p1'], x: 6, y: 2, icon: '🧪', fx: { potion: 2 } },

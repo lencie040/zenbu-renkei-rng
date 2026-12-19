@@ -10,9 +10,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
-<link rel="stylesheet" href="css/style.css?v=1.4.0">
-<link rel="stylesheet" href="css/astral.css?v=1.4.0">
-<link rel="stylesheet" href="css/festival.css?v=1.4.0">
+<link rel="stylesheet" href="css/style.css?v=1.5.0">
+<link rel="stylesheet" href="css/astral.css?v=1.5.0">
+<link rel="stylesheet" href="css/festival.css?v=1.5.0">
+<link rel="stylesheet" href="css/world.css?v=1.5.0">
 </head>
 <body>
 <div id="sky" aria-hidden="true"><img id="paint" alt=""><div class="comet"></div></div>
@@ -47,34 +48,14 @@
     <div class="buffs" id="hBuffs" aria-live="polite"></div>
   </header>
 
-  <main id="main">
-    <section class="tab" id="tab-roll" data-tab="roll">
-      <div class="aura-wrap">
-        <p class="aura-label">装備中の称号</p>
-        <div class="aura" id="aura"></div>
-        <p class="aura-sub" id="auraSub"></p>
-      </div>
-      <div class="roller" id="roller">
-        <div class="roll-ring" aria-hidden="true"></div>
-        <div class="roll-name" id="rollName"></div>
-        <div class="roll-meta" id="rollMeta">ROLLで称号を引こう</div>
-      </div>
-      <div class="roll-actions">
-        <button class="btn roll-btn" id="rollBtn" type="button"><span>ROLL</span></button>
-        <button class="btn toggle" id="autoBtn" type="button" aria-pressed="false" hidden><span class="dot"></span>オート</button>
-      </div>
-      <div class="area-switch" id="areaSwitch" role="radiogroup" aria-label="エリア"></div>
-      <div class="recent">
-        <h3>最近の結果</h3>
-        <ol id="recent"></ol>
-      </div>
-    </section>
-
+  <main id="main" hidden>
+    <button class="panel-x" id="panelX" type="button" aria-label="閉じる">✕</button>
     <section class="tab" id="tab-titles" data-tab="titles" hidden>
       <div class="tab-head">
         <h2>称号</h2>
         <p class="sub" id="titleCount"></p>
       </div>
+      <details class="recent" open><summary>最近の結果</summary><ol id="recent"></ol></details>
       <div class="filters" id="titleFilters"></div>
       <div class="title-grid" id="titleGrid"></div>
     </section>
@@ -88,13 +69,7 @@
     </section>
 
     <section class="tab" id="tab-battle" data-tab="battle" hidden>
-      <div class="tab-head">
-        <h2>バトル</h2>
-        <div class="seg" role="tablist" aria-label="バトルの種類">
-          <button role="tab" data-mode="pve" aria-selected="true">PvE</button>
-          <button role="tab" data-mode="pvp" aria-selected="false">PvP</button>
-        </div>
-      </div>
+      <div class="tab-head"><h2>冒険</h2><p class="sub">マップ・戦力・闘技場</p></div>
       <div id="battleBody"></div>
     </section>
 
@@ -130,15 +105,26 @@
   </main>
 
   <nav class="tabs" id="tabs" aria-label="メニュー">
-    <button data-go="roll" aria-current="page"><i>🎲</i><span>ロール</span></button>
     <button data-go="titles"><i>🏷️</i><span>称号</span></button>
     <button data-go="tree"><i>🌳</i><span>ツリー</span></button>
-    <button data-go="battle"><i>⚔️</i><span>バトル</span></button>
+    <button data-go="battle"><i>⚔️</i><span>冒険</span></button>
     <button data-go="potion"><i>🧪</i><span>ポーション</span></button>
     <button data-go="yari"><i>🏆</i><span>やり込み</span></button>
     <button data-go="link"><i>🔗</i><span>連携</span></button>
     <button data-go="settings"><i>⚙️</i><span>設定</span></button>
   </nav>
+
+  <!-- ロール（ソルのRNG風：画面の真ん中に大きく／ハイドロールなら一番上に小さく） -->
+  <div class="roller faded" id="roller" aria-live="polite">
+    <div class="roll-ring" aria-hidden="true"></div>
+    <div class="roll-name" id="rollName"></div>
+    <div class="roll-meta" id="rollMeta"></div>
+  </div>
+  <div class="roll-hud" id="rollHud">
+    <button class="btn toggle" id="autoBtn" type="button" aria-pressed="false" hidden><span class="dot"></span>オート</button>
+    <button class="btn roll-btn" id="rollBtn" type="button"><span>ROLL</span></button>
+    <button class="btn toggle" id="hideBtn" type="button" aria-pressed="false" hidden><span class="dot"></span>ハイド</button>
+  </div>
 </div>
 
 <div id="arena" hidden></div>
@@ -147,6 +133,6 @@
 <dialog id="modal"><div id="modalBody"></div></dialog>
 
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="js/main.js?v=1.4.0"></script>
+<script type="module" src="js/main.js?v=1.5.0"></script>
 </body>
 </html>

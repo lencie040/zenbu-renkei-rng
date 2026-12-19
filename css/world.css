@@ -1,0 +1,86 @@
+/* 全部連携RNG — マップが主役のレイアウト（ソルのRNG風）
+   いちばん奥に3Dマップ、その上に：上＝ステータス、左＝メニュー、下中央＝ROLL、真ん中＝ロール結果 */
+html, body { height: 100%; overflow: hidden; }
+#sky { display: none; }
+#arena { z-index: 1; display: block; }
+#arena[hidden] { display: none; }
+#app { position: fixed; inset: 0; z-index: 10; pointer-events: none; display: block; min-height: 0; }
+#app > * { pointer-events: auto; }
+
+/* 上：ステータス */
+.top { position: absolute; top: 0; left: 0; right: 0; background: linear-gradient(#030817d0, #03081700) !important; border: 0 !important; box-shadow: none !important;
+  padding: calc(8px + env(safe-area-inset-top)) 14px 18px; backdrop-filter: none; pointer-events: none; }
+.top > * { pointer-events: auto; }
+.top .me { text-shadow: 0 1px 3px #000; }
+.chips .chip { background: #06102acc; backdrop-filter: blur(4px); }
+
+/* 左：メニュー（縦に並ぶ丸いボタン） */
+.tabs { position: absolute !important; left: calc(10px + env(safe-area-inset-left)) !important; top: 50% !important; bottom: auto !important; transform: translateY(-50%) !important;
+  display: flex !important; flex-direction: column; width: auto !important; gap: 6px !important; padding: 6px !important; border-radius: 18px !important;
+  background: #050d24b8 !important; backdrop-filter: blur(6px); }
+.tabs button { min-width: 0 !important; width: 62px; padding: 7px 2px 5px !important; font-size: .64rem; }
+.tabs button i { width: 22px; height: 22px; }
+
+/* メニューの中身：画面の上に重なるパネル */
+#main { position: absolute; z-index: 15; left: calc(92px + env(safe-area-inset-left)); top: calc(58px + env(safe-area-inset-top)); bottom: 14px; width: min(760px, calc(100% - 110px));
+  padding: 16px 18px 28px; margin: 0; overflow: auto; overscroll-behavior: contain; border-radius: 20px;
+  background: linear-gradient(170deg, #0b1733f4, #040b1ef2); border: 1px solid #b4dcff40; box-shadow: 0 20px 60px #000a; animation: panelIn .22s ease-out; }
+#main[hidden] { display: none; }
+@keyframes panelIn { from { opacity: 0; translate: -14px 0; } }
+.panel-x { position: sticky; top: 0; float: right; z-index: 2; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: #0a1633; color: #fff; font-size: 1rem; margin: -4px -6px 0 8px; }
+#main .tab-head { margin-top: 0; }
+
+/* 下中央：ROLL */
+.roll-hud { position: absolute; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); translate: -50% 0; display: flex; align-items: center; gap: 10px; z-index: 12; }
+.roll-hud .roll-btn { min-width: 170px; padding: 12px 26px; font-size: 1.45rem; }
+.roll-hud .toggle { background: #06102ad9; backdrop-filter: blur(4px); padding: 9px 12px; white-space: nowrap; }
+
+/* 真ん中：ロールの結果（大きく） */
+.roller { position: absolute !important; left: 50%; top: 40%; translate: -50% -50%; width: min(560px, 92vw) !important; z-index: 11; pointer-events: none !important;
+  transition: opacity .5s, translate .3s; --gem: clamp(90px, 20svh, 200px); }
+.roller.faded { opacity: 0; }
+.roller .roll-name { font-size: clamp(1.6rem, min(6.5vw, 6svh), 3.2rem); }
+.roller .roll-meta { text-shadow: 0 1px 4px #000; }
+
+/* ハイドロール：一番上に小さく */
+body.hide-roll .roller { top: calc(46px + env(safe-area-inset-top)); translate: -50% 0; width: min(420px, 70vw) !important; --gem: 0px; gap: 0; }
+body.hide-roll .roller .crest, body.hide-roll .roller > .medal, body.hide-roll .roller .roll-ring { display: none; }
+body.hide-roll .roller .roll-name { font-size: clamp(1rem, 3.6vw, 1.35rem); filter: drop-shadow(0 1px 2px #000); }
+body.hide-roll .roller .roll-meta { font-size: .78rem; min-height: 0; }
+body.hide-roll .roller.faded { opacity: 0; }
+
+/* 戦闘HUD：フィールドでは下の段をROLLとメニューに譲る */
+#arena.field .ar-top { padding-top: calc(64px + env(safe-area-inset-top)); padding-left: 96px; padding-right: 14px; grid-template-columns: minmax(0, 300px) 1fr minmax(0, 300px); }
+#arena.field .ar-tr { top: auto; bottom: calc(16px + env(safe-area-inset-bottom)); right: auto; left: calc(96px + env(safe-area-inset-left)); }
+#arena.field .ar-keys { left: 50%; translate: -50% 0; bottom: calc(76px + env(safe-area-inset-bottom)); }
+body.hide-roll #arena.field .ar-top { padding-top: calc(100px + env(safe-area-inset-top)); }
+
+/* アバター設定 */
+.av-row { align-items: center; gap: 10px; }
+.av-prev { width: 64px; height: 64px; object-fit: contain; border-radius: 12px; background: #ffffff10; border: 1px solid var(--line); display: grid; place-items: center; font-size: .75rem; color: var(--muted); }
+.area-prog { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.area-prog .ap { border: 1px solid color-mix(in srgb, var(--zone) 40%, transparent); border-radius: 12px; padding: 8px 10px; background: color-mix(in srgb, var(--zone) 8%, transparent); display: grid; gap: 4px; font-size: .85rem; }
+.area-prog .ap.locked { opacity: .5; }
+.area-prog small { color: var(--muted); }
+#main .recent { margin: 0 0 12px; }
+#main .recent summary { cursor: pointer; font-weight: 900; }
+
+/* スマホ縦：メニューは下の横一列、パネルは全面 */
+@media (max-width: 700px) {
+  .top { padding: calc(6px + env(safe-area-inset-top)) 10px 14px; gap: 4px 8px; }
+  .top .me { font-size: .8rem; }
+  .chips .chip { font-size: .78rem; padding: 2px 8px; }
+  .tabs { top: auto !important; bottom: calc(8px + env(safe-area-inset-bottom)) !important; left: 50% !important; transform: translateX(-50%) !important; flex-direction: row; gap: 1px !important; padding: 4px !important; }
+  .tabs button { width: 44px; font-size: .55rem; }
+  .tabs button i { width: 19px; height: 19px; }
+  #main { left: 6px; right: 6px; width: auto; top: calc(54px + env(safe-area-inset-top)); bottom: calc(70px + env(safe-area-inset-bottom)); padding: 12px 12px 24px; }
+  .roll-hud { bottom: calc(70px + env(safe-area-inset-bottom)); gap: 6px; }
+  .roll-hud .roll-btn { min-width: 116px; padding: 9px 16px; font-size: 1.15rem; }
+  .roll-hud .toggle { padding: 7px 8px; font-size: .75rem; }
+  .roller { top: 34%; }
+  #arena.field .ar-top { padding: calc(56px + env(safe-area-inset-top)) 8px 0; grid-template-columns: 1fr 1fr; }
+  body.hide-roll #arena.field .ar-top { padding-top: calc(98px + env(safe-area-inset-top)); }
+  #arena.field .ar-btns { bottom: calc(124px + env(safe-area-inset-bottom)); }
+  #arena.field .ar-info { left: auto; right: 10px; top: calc(44px + env(safe-area-inset-top)); text-align: right; display: grid; gap: 0; font-size: .7rem; }
+  #arena.field .ar-tr { left: 8px; bottom: calc(126px + env(safe-area-inset-bottom)); }
+}

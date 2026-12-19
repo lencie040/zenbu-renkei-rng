@@ -1,6 +1,7 @@
-// 3Dアクションバトルの中身（描画なし）。PvE・ゴースト・PvP共通
+// 3Dアクションの中身（描画なし）。フィールド・闘技場共通
 // 座標は地面の x,z。向き face は (sin f, cos f) の方向。
-// PvP では各プレイヤーが自分のHPの持ち主：相手の攻撃は「受けた側」で当たり判定とダメージを計算する。
+// マルチでは各キャラに「持ち主」がいる（プレイヤーは本人、敵はその部屋のホスト）。
+// 持ち主以外の画面では行動を再生するだけで、ダメージは「受けた側の持ち主」が計算する。
 
 export const ARENA_R = 18;
 const D2R = Math.PI / 180;
@@ -15,7 +16,9 @@ let UID = 1;
 // 戦闘中のキャラ（f は battle.js の playerFighter / enemyFighter）
 export function makeUnit(f, o) {
   return {
-    id: o.id ?? UID++, team: o.team, f, name: f.name, isMe: !!o.isMe, ctl: o.ctl,
+    id: o.id ?? String(UID++), team: o.team, f, name: f.name, isMe: !!o.isMe, ctl: o.ctl, owner: o.owner || null,
+    only: o.only || null, local: !!o.local, home: { x: o.x, z: o.z }, aggro: o.aggro ?? 10, engaged: 0, wander: { t: 0, x: o.x, z: o.z },
+    avatar: o.avatar || null, title: f.title || '', tier: f.tier || 0,
     hp: f.maxHp, maxHp: f.maxHp, x: o.x, z: o.z, face: o.face ?? 0, r: o.r ?? 0.6,
     speed: o.speed ?? (5.2 + Math.min(3.4, f.spd * 0.045)),
     atkRate: o.atkRate ?? Math.max(0.34, 0.52 - f.spd * 0.0018),
@@ -45,20 +48,29 @@ function aiWants(u, type, d, w) {
 const SKILL_RANGE = { strike: 3.4, drain: 4.2, stun: 4.6, execute: 6, multi: 9, pierce: 11, weaken: 9, burn: 9, gamble: 10, heal: 99, guard: 4, counter: 3.5, rage: 6 };
 
 export class World {
+  // o: { bounds:{w,d}, pvp:bool, net:{send}, cid }
   constructor(o = {}) {
     this.t = 0; this.units = []; this.projs = []; this.zones = []; this.later = []; this.ev = [];
-    this.mode = o.mode || 'pve'; this.net = o.net || null; this.isHost = !!o.isHost;
-    this.dmgMul = o.dmgMul || [1, 1];
-    this.heatStart = o.heatStart ?? Infinity; this.timeLimit = o.timeLimit || 0;
-    this.started = false; this.over = false; this.result = null; this.spawner = o.spawner || null;
-    this.netAcc = 0; this.pid = 1; this.rand = o.rand || Math.random; this.kills = 0;
+    this.bounds = o.bounds || { w: ARENA_R, d: ARENA_R };
+    this.pvp = !!o.pvp; this.pvpMul = o.pvpMul ?? 0.1; this.foeDmg = o.foeDmg ?? PVE_TUNE.foeDmg;
+    this.net = o.net || null; this.cid = o.cid || 'me';
+    this.started = true; this.netAcc = 0; this.pid = 1; this.rand = o.rand || Math.random; this.kills = 0;
   }
-  add(u) { this.units.push(u); this.emit('spawn', { id: u.id }); return u; }
+  add(u) { if (!u.owner) u.owner = this.cid; this.units.push(u); this.emit('spawn', { id: u.id }); return u; }
+  remove(id) { const u = this.unit(id); if (!u) return; this.units = this.units.filter((x) => x !== u); this.emit('gone', { id }); }
+  removeOwner(cid) { for (const u of this.units.filter((x) => x.owner === cid && x.ctl === 'remote')) this.remove(u.id); }
+  unit(id) { return this.units.find((u) => u.id === id); }
   get me() { return this.units.find((u) => u.isMe); }
-  get remote() { return this.units.find((u) => u.ctl === 'remote'); }
+  mine(u) { return u.ctl !== 'remote'; }
   emit(type, d = {}) { this.ev.push({ type, ...d }); if (this.ev.length > 500) this.ev.splice(0, 200); }
-  foesOf(u) { return this.units.filter((v) => v.alive && v.team !== u.team); }
-  heat() { return this.t > this.heatStart ? 1 + 0.04 * (this.t - this.heatStart) : 1; }
+  canFight(a, b) {
+    if (a.team === b.team) return false;
+    if (a.only && a.only !== b.id) return false;
+    if (b.only && b.only !== a.id) return false;
+    return true;
+  }
+  foesOf(u) { return this.units.filter((v) => v.alive && this.canFight(u, v)); }
+  heat() { return 1; }
   nearestFoe(u, maxD = Infinity) {
     let best = null, bd = maxD;
     for (const v of this.foesOf(u)) { const d = hyp(v.x - u.x, v.z - u.z) - v.r; if (d < bd) { bd = d; best = v; } }
@@ -70,14 +82,14 @@ export class World {
     return tg;
   }
   send(u, m) {
-    if (!this.net || !u.isMe) return;
-    this.net.send({ t: 'act', x: r2(u.x), z: r2(u.z), f: r2(u.face), au: u.fx.atkUp.t > 0 ? r2(u.fx.atkUp.v) : 0, ...m });
+    if (!this.net || !this.mine(u) || u.local) return;
+    this.net.send({ t: 'act', id: u.id, x: r2(u.x), z: r2(u.z), f: r2(u.face), au: u.fx.atkUp.t > 0 ? r2(u.fx.atkUp.v) : 0, ...m });
   }
 
   // ---------- ダメージ ----------
   hit(A, V, mult, o = {}) {
-    if (!V.alive || A.team === V.team) return 0;
-    if (V.ctl === 'remote') { this.emit('spark', { x: V.x, z: V.z }); return 0; } // 相手の画面で計算される
+    if (!V.alive || !this.canFight(A, V)) return 0;
+    if (V.ctl === 'remote') { this.emit('spark', { x: V.x, z: V.z }); return 0; } // 持ち主の画面で計算される
     if (V.fx.iframe > 0) { this.emit('miss', { id: V.id, x: V.x, z: V.z }); return 0; }
     if (o.exec && V.hp / V.maxHp <= 0.35) mult *= 2;
     if (o.gamble) mult = o.gamble[0] + this.rand() * (o.gamble[1] - o.gamble[0]);
@@ -86,21 +98,21 @@ export class World {
     let d = o.pierce ? atk * mult * 0.85 : atk * mult * (atk / (atk + def));
     const crit = !o.noCrit && this.rand() < A.f.crit;
     if (crit) d *= 1.6;
-    d *= this.dmgMul[A.team] ?? 1;
+    d *= this.mul(A, V);
+    V.engaged = 8;
     d = this.applyDamage(V, d * (0.9 + this.rand() * 0.2), crit, A);
     if (d <= 0) return 0;
     if (o.kb && !V.boss) { const dx = V.x - A.x, dz = V.z - A.z, l = hyp(dx, dz) || 1; V.kx += (dx / l) * o.kb; V.kz += (dz / l) * o.kb; }
     if (o.stun && (!o.stunChance || this.rand() < o.stunChance)) { V.fx.stun = Math.max(V.fx.stun, V.boss ? o.stun * 0.4 : o.stun); V.wind = null; this.emit('stun', { id: V.id }); }
     if (o.weak) { V.fx.defDown = { v: o.weak.v, t: o.weak.t }; this.emit('debuff', { id: V.id }); }
     if (o.drain) this.healUnit(A, d * o.drain);
-    // 反撃の構え
     if (V.alive && V.fx.counter.t > 0 && !o.reflected) this.reflect(V, A, d * V.fx.counter.v);
     return d;
   }
-  // 守り・ヒートアップを通して実際にHPを減らす
+  mul(A, V) { return A.kind === 'hero' && V.kind === 'hero' ? this.pvpMul : A.team === 1 ? this.foeDmg : 1; }
   applyDamage(V, d, crit, A) {
     if (V.fx.guard.t > 0) d *= 1 - Math.min(0.85, V.fx.guard.v);
-    d = Math.max(1, Math.round(d * this.heat()));
+    d = Math.max(1, Math.round(d));
     V.hp = Math.max(0, V.hp - d);
     V.hitT = 0.18;
     this.emit('dmg', { id: V.id, x: V.x, z: V.z, d, crit, me: V.isMe });
@@ -110,22 +122,28 @@ export class World {
   reflect(V, A, amount) {
     amount = Math.max(1, Math.round(amount));
     this.emit('counter', { id: V.id });
-    if (A.ctl === 'remote') { this.net && this.net.send({ t: 'refl', d: amount }); return; }
+    if (A.ctl === 'remote') { this.net && this.net.send({ t: 'refl', to: A.id, by: V.id, d: amount }); return; }
     if (A.alive) this.applyDamage(A, amount, false, V);
   }
   healUnit(u, h) {
     h = Math.round(h);
     if (h <= 0 || !u.alive) return;
-    if (u.ctl === 'remote') { this.net && this.net.send({ t: 'heal', h }); return; }
+    if (u.ctl === 'remote') { this.net && this.net.send({ t: 'heal', to: u.id, h }); return; }
     u.hp = Math.min(u.maxHp, u.hp + h);
     this.emit('heal', { id: u.id, x: u.x, z: u.z, h });
   }
-  kill(V) {
+  kill(V, A) {
     if (!V.alive) return;
     V.alive = false; V.hp = 0; V.wind = null;
     if (V.team !== 0) this.kills++;
-    this.emit('die', { id: V.id, x: V.x, z: V.z, boss: V.boss });
-    if (V.isMe && this.net) this.net.send({ t: 'dead' });
+    this.emit('die', { id: V.id, x: V.x, z: V.z, boss: V.boss, by: A?.id || null });
+    if (this.mine(V) && !V.local && this.net) this.net.send({ t: 'dead', id: V.id, by: A?.id || null });
+  }
+  revive(u, x, z) {
+    u.alive = true; u.hp = u.maxHp; u.x = u.tx = x; u.z = u.tz = z; u.kx = u.kz = 0; u.wind = null;
+    for (const k of ['guard', 'atkUp', 'defDown', 'counter']) u.fx[k].t = 0;
+    u.fx.stun = 0; u.fx.iframe = 1.5;
+    this.emit('revive', { id: u.id });
   }
 
   // ---------- 当たり判定の形 ----------
@@ -176,6 +194,7 @@ export class World {
     u.fx.iframe = 0.32; u.cd.dash = 1.1; u.wind = null;
     u.face = Math.atan2(mx, mz);
     this.emit('dash', { id: u.id });
+    this.send(u, { k: 'dash' });
     return true;
   }
   skill(u, i, replay, m) {
@@ -202,7 +221,7 @@ export class World {
       }
       case 'pierce': this.line(u, x, z, face, 14, 1.3, p.mult, { pierce: true, kb: 3 }); break;
       case 'drain': this.aoe(u, x, z, 4.4, p.mult, { drain: p.ratio, kb: 2 }); break;
-      case 'heal': this.healUnit(u, u.maxHp * p.pct); break;
+      case 'heal': if (this.mine(u)) this.healUnit(u, u.maxHp * p.pct); break;
       case 'guard': u.fx.guard = { v: p.pct, t: p.turns * 1.5 }; break;
       case 'burn':
         this.later.push({ t: 0.45, fn: () => {
@@ -229,10 +248,9 @@ export class World {
 
   // ---------- AI ----------
   heroAI(u, dt) {
-    const tg = this.nearestFoe(u);
+    const tg = this.nearestFoe(u, u.only ? Infinity : 24);
     if (!tg) return [0, 0];
     const dx = tg.x - u.x, dz = tg.z - u.z, d = hyp(dx, dz) || 0.01;
-    // 敵の大技の予兆を見たらダッシュでよける
     for (const e of this.foesOf(u)) {
       if (!e.wind || e.wind.seen?.[u.id]) continue;
       const ed = hyp(e.x - u.x, e.z - u.z), reach = e.wind.kind === 'slam' ? e.wind.r + 1 : e.reach + 1.4;
@@ -251,32 +269,44 @@ export class World {
     if (d - tg.r < u.reach - 0.2) { this.attack(u); return [(-dz / d) * 0.25 * u.ai.strafe, (dx / d) * 0.25 * u.ai.strafe]; }
     return [dx / d, dz / d];
   }
+  // 予兆のあとの一撃（持ち主でも、再生している画面でも同じ時間に出す）
+  resolveWind(u, w) {
+    if (w.kind === 'slam') { this.aoe(u, w.x, w.z, w.r, 1.4, { kb: 9 }); this.emit('boom', { x: w.x, z: w.z, r: w.r, kind: 'slam' }); }
+    else { this.emit('swing', { id: u.id, x: u.x, z: u.z, face: w.face, range: u.reach + 0.5, arc: 120, foe: true }); this.sector(u, u.x, u.z, w.face, u.reach + 0.5, 120, 1, { kb: 4 }); }
+  }
+  windUp(u, w) {
+    u.wind = w;
+    this.emit('tele', w.kind === 'slam' ? { id: u.id, x: w.x, z: w.z, r: w.r, t: w.t } : { id: u.id, x: u.x, z: u.z, face: w.face, range: u.reach + 0.5, arc: 120, t: w.t });
+    this.send(u, { k: 'tele', w: { t: r2(w.t), kind: w.kind, face: r2(w.face || 0), x: r2(w.x ?? u.x), z: r2(w.z ?? u.z), r: r2(w.r || 0) } });
+  }
   enemyAI(u, dt) {
     if (u.wind) {
       u.wind.t -= dt;
-      if (u.wind.t <= 0) {
-        const w = u.wind; u.wind = null;
-        if (w.kind === 'slam') { this.aoe(u, w.x, w.z, w.r, 1.4, { kb: 9 }); this.emit('boom', { x: w.x, z: w.z, r: w.r, kind: 'slam' }); }
-        else { this.emit('swing', { id: u.id, x: u.x, z: u.z, face: w.face, range: u.reach + 0.5, arc: 120, foe: true }); this.sector(u, u.x, u.z, w.face, u.reach + 0.5, 120, 1, { kb: 4 }); }
-        u.cd.atk = u.atkRate * (0.8 + this.rand() * 0.5);
-      }
+      if (u.wind.t <= 0) { const w = u.wind; u.wind = null; this.resolveWind(u, w); u.cd.atk = u.atkRate * (0.8 + this.rand() * 0.5); }
       return [0, 0];
     }
-    const tg = this.nearestFoe(u);
-    if (!tg) return [0, 0];
+    u.engaged = Math.max(0, u.engaged - dt);
+    const range = u.engaged > 0 ? 26 : u.aggro;
+    let tg = this.nearestFoe(u, range);
+    if (tg && hyp(tg.x - u.home.x, tg.z - u.home.z) > 26) tg = null; // 縄張りの外までは追わない
+    if (!tg) {
+      // うろうろする
+      const w = u.wander; w.t -= dt;
+      if (w.t <= 0) { w.t = 2 + this.rand() * 3; const a = this.rand() * Math.PI * 2, r = this.rand() * 5; w.x = u.home.x + Math.sin(a) * r; w.z = u.home.z + Math.cos(a) * r; }
+      const dx = w.x - u.x, dz = w.z - u.z, d = hyp(dx, dz);
+      return d > 0.6 ? [(dx / d) * 0.35, (dz / d) * 0.35] : [0, 0];
+    }
     const dx = tg.x - u.x, dz = tg.z - u.z, d = hyp(dx, dz) || 0.01;
     const sk = u.f.skills[0];
     if (sk && u.cd.s0 <= 0 && d - tg.r < (SKILL_RANGE[sk.type] || 5) && this.rand() < dt * 1.5) { this.skill(u, 0); return [0, 0]; }
     if (u.boss && u.cd.s1 <= 0 && d < 6) {
-      u.wind = { t: 1.0, kind: 'slam', x: u.x, z: u.z, r: 4.8 }; u.cd.s1 = 6 + this.rand() * 3;
-      this.emit('tele', { id: u.id, x: u.x, z: u.z, r: 4.8, t: 1.0 });
+      u.cd.s1 = 6 + this.rand() * 3;
+      this.windUp(u, { t: 1.0, kind: 'slam', x: u.x, z: u.z, r: 4.8 });
       return [0, 0];
     }
     if (d - tg.r < u.reach + 0.1 && u.cd.atk <= 0) {
       u.face = Math.atan2(dx, dz);
-      const t = u.boss ? 0.65 : 0.5;
-      u.wind = { t, kind: 'melee', face: u.face };
-      this.emit('tele', { id: u.id, x: u.x, z: u.z, face: u.face, range: u.reach + 0.5, arc: 120, t });
+      this.windUp(u, { t: u.boss ? 0.65 : 0.5, kind: 'melee', face: u.face });
       return [0, 0];
     }
     if (d - tg.r > u.reach * 0.8) return [dx / d, dz / d];
@@ -285,7 +315,6 @@ export class World {
 
   // ---------- 1コマ進める ----------
   step(dt, input) {
-    if (this.over || !this.started) return;
     this.t += dt;
     for (const l of this.later) { l.t -= dt; if (l.t <= 0 && !l.done) { l.done = true; l.fn(); } }
     this.later = this.later.filter((l) => !l.done);
@@ -294,10 +323,9 @@ export class World {
     this.stepZones(dt);
     this.separate();
     if (this.spawner) this.spawner(this, dt);
-    this.checkEnd();
-    if (this.net && !this.over) {
+    if (this.net) {
       this.netAcc += dt;
-      if (this.netAcc >= 1 / 15) { this.netAcc = 0; this.sendState(); }
+      if (this.netAcc >= 1 / 12) { this.netAcc = 0; this.sendState(); }
     }
   }
   stepUnit(u, dt, input) {
@@ -308,9 +336,10 @@ export class World {
     for (const k in u.cd) u.cd[k] = Math.max(0, u.cd[k] - dt);
     u.comboT -= dt; u.swingT -= dt; u.castT -= dt; u.hitT -= dt;
     if (u.ctl === 'remote') {
-      const k = 1 - Math.exp(-dt * 14), ox = u.x, oz = u.z;
+      const k = 1 - Math.exp(-dt * 12), ox = u.x, oz = u.z;
       u.x += (u.tx - u.x) * k; u.z += (u.tz - u.z) * k;
       u.moving = hyp(u.x - ox, u.z - oz) > dt * 0.8;
+      if (u.wind) { u.wind.t -= dt; if (u.wind.t <= 0) { const w = u.wind; u.wind = null; this.resolveWind(u, w); } }
       return;
     }
     if (u.f.regen) u.hp = Math.min(u.maxHp, u.hp + (u.maxHp * u.f.regen / 4) * dt);
@@ -325,8 +354,10 @@ export class World {
       if (input.s0) { input.s0 = false; this.skill(u, 0); }
       if (input.s1) { input.s1 = false; this.skill(u, 1); }
       if (input.atk) this.attack(u);
-    } else if (u.ctl === 'ai') [mx, mz] = this.heroAI(u, dt);
-    else if (u.ctl === 'enemy') [mx, mz] = this.enemyAI(u, dt);
+    } else if (u.ctl === 'ai') {
+      [mx, mz] = this.heroAI(u, dt);
+      if (u.isMe && input && Math.hypot(input.mx, input.mz) > 0.1) { mx = input.mx; mz = input.mz; } // AUTO中でも歩ける
+    } else if (u.ctl === 'enemy') [mx, mz] = this.enemyAI(u, dt);
     const l = hyp(mx, mz);
     if (l > 1) { mx /= l; mz /= l; }
     const slow = u.swingT > 0 || u.castT > 0 ? 0.45 : 1;
@@ -338,8 +369,8 @@ export class World {
     this.clampArena(u);
   }
   clampArena(u) {
-    const d = hyp(u.x, u.z), m = ARENA_R - u.r;
-    if (d > m) { u.x *= m / d; u.z *= m / d; }
+    const { w, d } = this.bounds;
+    u.x = clamp(u.x, -w + u.r, w - u.r); u.z = clamp(u.z, -d + u.r, d - u.r);
   }
   separate() {
     const L = this.units.filter((u) => u.alive);
@@ -353,11 +384,12 @@ export class World {
     }
   }
   stepProjs(dt) {
+    const { w, d } = this.bounds;
     for (const p of this.projs) {
       p.x += p.vx * dt; p.z += p.vz * dt; p.life -= dt;
-      if (p.life <= 0 || hyp(p.x, p.z) > ARENA_R + 2) { p.dead = true; continue; }
+      if (p.life <= 0 || Math.abs(p.x) > w + 2 || Math.abs(p.z) > d + 2) { p.dead = true; continue; }
       for (const V of this.units) {
-        if (!V.alive || V.team === p.team) continue;
+        if (!V.alive || !this.canFight(p.owner, V)) continue;
         if (hyp(V.x - p.x, V.z - p.z) <= V.r + p.r) { this.hit(p.owner, V, p.mult, p.o); p.dead = true; this.emit('pop', { x: p.x, z: p.z, kind: p.kind }); break; }
       }
     }
@@ -369,10 +401,10 @@ export class World {
       if (zn.tick <= 0) {
         zn.tick = 0.5;
         for (const V of this.units) {
-          if (!V.alive || V.team === zn.team || V.ctl === 'remote') continue;
+          if (!V.alive || !this.canFight(zn.owner, V) || V.ctl === 'remote') continue;
           if (hyp(V.x - zn.x, V.z - zn.z) > zn.r + V.r) continue;
           const A = zn.owner;
-          const raw = Math.min(V.maxHp * zn.dot, A.f.atk * 1.2) * 0.5 * (this.dmgMul[A.team] ?? 1);
+          const raw = Math.min(V.maxHp * zn.dot, A.f.atk * 1.2) * 0.5 * this.mul(A, V);
           this.applyDamage(V, raw, false, A);
         }
       }
@@ -380,82 +412,70 @@ export class World {
     this.zones = this.zones.filter((z) => z.t > 0);
   }
 
-  // ---------- 勝敗 ----------
-  end(win, why) {
-    if (this.over) return;
-    this.over = true; this.result = { win, why };
-    this.emit('end', { win, why });
-  }
-  checkEnd() {
-    const me = this.me;
-    if (!me) return;
-    if (!me.alive) return this.end(false, 'dead');
-    if (this.mode === 'pvp') {
-      const rm = this.remote;
-      if (this.isHost && this.timeLimit && this.t >= this.timeLimit && rm) {
-        const win = me.hp / me.maxHp >= rm.hp / rm.maxHp;
-        this.net && this.net.send({ t: 'end', w: win ? 'h' : 'g' });
-        this.end(win, 'time');
-      }
-      return;
-    }
-    const foes = this.units.filter((u) => u.team !== 0);
-    const boss = foes.find((u) => u.boss);
-    if (boss && !boss.alive) { for (const f of foes) if (f.alive) this.kill(f); return this.end(true, 'boss'); }
-    if (!foes.some((u) => u.alive) && !(this.spawner && this.spawner.pending)) return this.end(true, 'clear');
-    if (this.timeLimit && this.t >= this.timeLimit) {
-      const f = foes[0];
-      return this.end(me.hp / me.maxHp >= f.hp / f.maxHp, 'time');
-    }
-  }
-
-  // ---------- 通信（PvP） ----------
+  // ---------- 通信 ----------
   sendState() {
-    const u = this.me;
-    if (!u) return;
-    const b = (u.fx.guard.t > 0 ? 1 : 0) | (u.fx.atkUp.t > 0 ? 2 : 0) | (u.fx.counter.t > 0 ? 4 : 0) | (u.fx.stun > 0 ? 8 : 0) | (u.dash.t > 0 ? 16 : 0) | (u.fx.defDown.t > 0 ? 32 : 0);
-    this.net.send({ t: 's', x: r2(u.x), z: r2(u.z), f: r2(u.face), hp: Math.round(u.hp), b, tm: r2(this.t) });
+    const list = this.units.filter((u) => this.mine(u) && !u.local).map((u) => {
+      const b = (u.fx.guard.t > 0 ? 1 : 0) | (u.fx.atkUp.t > 0 ? 2 : 0) | (u.fx.counter.t > 0 ? 4 : 0) | (u.fx.stun > 0 ? 8 : 0) | (u.dash.t > 0 ? 16 : 0) | (u.fx.defDown.t > 0 ? 32 : 0) | (u.alive ? 64 : 0);
+      return [u.id, r2(u.x), r2(u.z), r2(u.face), Math.round(u.hp), b];
+    });
+    if (list.length) this.net.send({ t: 's', u: list });
   }
-  // 相手から届いたメッセージ（値はすべて範囲を確かめてから使う）
-  onNet(m) {
-    const rm = this.remote, me = this.me;
-    if (!m || typeof m !== 'object' || !rm || !me) return;
-    if (m.t === 's') {
-      rm.tx = num(m.x, -ARENA_R, ARENA_R, rm.tx); rm.tz = num(m.z, -ARENA_R, ARENA_R, rm.tz);
-      if (!rm.moving) rm.face = num(m.f, -7, 7, rm.face);
-      const hp = Math.round(num(m.hp, 0, rm.maxHp, rm.hp));
-      if (hp < rm.hp) { rm.hitT = 0.18; this.emit('dmg', { id: rm.id, x: rm.x, z: rm.z, d: rm.hp - hp }); }
-      else if (hp > rm.hp + 1) this.emit('heal', { id: rm.id, x: rm.x, z: rm.z, h: hp - rm.hp });
-      rm.hp = hp;
-      const b = m.b | 0;
-      rm.fx.guard.t = b & 1 ? 0.3 : 0; rm.fx.counter.t = b & 4 ? 0.3 : 0; rm.fx.stun = b & 8 ? 0.3 : 0; rm.fx.defDown.t = b & 32 ? 0.3 : 0;
-      if (!(b & 2)) rm.fx.atkUp.t = 0; else if (rm.fx.atkUp.t <= 0) rm.fx.atkUp = { v: rm.fx.atkUp.v || 0.5, t: 0.3 };
-      if (b & 2) rm.fx.atkUp.t = Math.max(rm.fx.atkUp.t, 0.3);
+  // 他の人から届いたメッセージ（from = 送り主。値はすべて範囲を確かめてから使う）
+  onNet(m, from) {
+    if (!m || typeof m !== 'object') return;
+    const W = this.bounds.w + 2, D = this.bounds.d + 2;
+    const theirs = (id) => { const u = typeof id === 'string' ? this.unit(id) : null; return u && u.ctl === 'remote' && u.owner === from ? u : null; };
+    const minesOf = (id) => { const u = typeof id === 'string' ? this.unit(id) : null; return u && this.mine(u) && !u.local ? u : null; };
+    if (m.t === 's' && Array.isArray(m.u)) {
+      for (const row of m.u.slice(0, 40)) {
+        if (!Array.isArray(row)) continue;
+        const rm = theirs(row[0]); if (!rm) continue;
+        rm.tx = num(row[1], -W, W, rm.tx); rm.tz = num(row[2], -D, D, rm.tz);
+        if (!rm.moving) rm.face = num(row[3], -7, 7, rm.face);
+        const b = row[5] | 0, alive = !!(b & 64);
+        if (alive && !rm.alive) { rm.alive = true; rm.x = rm.tx; rm.z = rm.tz; this.emit('revive', { id: rm.id }); }
+        const hp = Math.round(num(row[4], 0, rm.maxHp, rm.hp));
+        if (rm.alive) {
+          if (hp < rm.hp) { rm.hitT = 0.18; this.emit('dmg', { id: rm.id, x: rm.x, z: rm.z, d: rm.hp - hp }); }
+          else if (hp > rm.hp + 1) this.emit('heal', { id: rm.id, x: rm.x, z: rm.z, h: hp - rm.hp });
+        }
+        rm.hp = hp;
+        rm.fx.guard.t = b & 1 ? 0.3 : 0; rm.fx.counter.t = b & 4 ? 0.3 : 0; rm.fx.stun = b & 8 ? 0.3 : 0; rm.fx.defDown.t = b & 32 ? 0.3 : 0;
+        if (b & 2) rm.fx.atkUp.t = Math.max(rm.fx.atkUp.t, 0.3); else rm.fx.atkUp.t = 0;
+      }
     } else if (m.t === 'act') {
-      if (!this.started || this.over || !rm.alive) return;
+      const rm = theirs(m.id); if (!rm || !rm.alive) return;
       const now = this.t;
-      rm.x = rm.tx = num(m.x, -ARENA_R, ARENA_R, rm.x); rm.z = rm.tz = num(m.z, -ARENA_R, ARENA_R, rm.z);
+      rm.x = rm.tx = num(m.x, -W, W, rm.x); rm.z = rm.tz = num(m.z, -D, D, rm.z);
       rm.face = num(m.f, -7, 7, rm.face);
-      rm.fx.atkUp = { v: num(m.au, 0, 3, 0), t: 0.6 };
+      if (m.au) rm.fx.atkUp = { v: num(m.au, 0, 3, 0), t: 0.6 };
       if (m.k === 'atk') {
-        if (now - rm.last.atk < 0.25) return;
+        if (now - rm.last.atk < 0.2) return;
         rm.last.atk = now; rm.combo = num(m.st, 0, 2, 0) | 0;
         this.attack(rm, true);
       } else if (m.k === 'sk') {
         const i = m.i === 1 ? 1 : 0, sk = rm.f.skills[i];
-        if (!sk || now - rm.last['s' + i] < sk.cd * 0.8) return;
+        if (!sk || now - rm.last['s' + i] < sk.cd * rm.cdMul * 0.7) return;
         rm.last['s' + i] = now;
-        this.skill(rm, i, true, { tx: num(m.tx, -ARENA_R - 2, ARENA_R + 2, rm.x), tz: num(m.tz, -ARENA_R - 2, ARENA_R + 2, rm.z) });
+        this.skill(rm, i, true, { tx: num(m.tx, -W, W, rm.x), tz: num(m.tz, -D, D, rm.z) });
+      } else if (m.k === 'dash') {
+        rm.dash = { t: 0.2, dx: 0, dz: 0 }; this.emit('dash', { id: rm.id });
+      } else if (m.k === 'tele' && m.w && typeof m.w === 'object') {
+        const w = m.w, kind = w.kind === 'slam' ? 'slam' : 'melee';
+        const wd = { t: num(w.t, 0.2, 1.5, 0.5), kind, face: num(w.face, -7, 7, 0), x: num(w.x, -W, W, rm.x), z: num(w.z, -D, D, rm.z), r: num(w.r, 0, 6, 0) };
+        if (kind === 'melee') rm.face = wd.face;
+        rm.wind = wd;
+        this.emit('tele', kind === 'slam' ? { id: rm.id, x: wd.x, z: wd.z, r: wd.r, t: wd.t } : { id: rm.id, x: rm.x, z: rm.z, face: wd.face, range: rm.reach + 0.5, arc: 120, t: wd.t });
       }
     } else if (m.t === 'refl') {
-      if (me.alive && !this.over) this.applyDamage(me, num(m.d, 0, me.maxHp * 0.6, 0), false, rm);
+      const me = minesOf(m.to), by = theirs(m.by);
+      if (me && me.alive) this.applyDamage(me, num(m.d, 0, me.maxHp * 0.6, 0), false, by || null);
     } else if (m.t === 'heal') {
-      if (me.alive && !this.over) { const h = num(m.h, 0, me.maxHp * 0.5, 0); me.hp = Math.min(me.maxHp, me.hp + h); this.emit('heal', { id: me.id, x: me.x, z: me.z, h: Math.round(h) }); }
+      const me = minesOf(m.to);
+      if (me && me.alive) { const h = num(m.h, 0, me.maxHp * 0.5, 0); me.hp = Math.min(me.maxHp, me.hp + h); this.emit('heal', { id: me.id, x: me.x, z: me.z, h: Math.round(h) }); }
     } else if (m.t === 'dead') {
-      if (rm.alive) { rm.alive = false; rm.hp = 0; this.emit('die', { id: rm.id, x: rm.x, z: rm.z }); }
-      this.end(true, 'kill');
-    } else if (m.t === 'end' && !this.isHost) {
-      this.end(m.w === 'g', 'time');
+      const rm = theirs(m.id);
+      if (rm && rm.alive) { rm.alive = false; rm.hp = 0; rm.wind = null; if (rm.team !== 0) this.kills++; this.emit('die', { id: rm.id, x: rm.x, z: rm.z, boss: rm.boss, by: typeof m.by === 'string' ? m.by : null }); }
     }
   }
 }
@@ -468,38 +488,15 @@ const ENEMY_MOVE = { bal: [4.0, 1.75, 1.9, 0.6], atk: [4.3, 1.6, 2.0, 0.6], tank
 export function enemyUnit(f, shape, o) {
   const [speed, atkRate, reach, r] = ENEMY_MOVE[shape] || ENEMY_MOVE.bal;
   const g = { ...f };
-  const hpMul = o.boss ? PVE_TUNE.bossHp : o.minion ? PVE_TUNE.minionHp : PVE_TUNE.leaderHp;
+  // raw: 通信で届いた敵（強さは送り主の側で計算済み）
+  const hpMul = o.raw ? 1 : o.hpMul ?? (o.boss ? PVE_TUNE.bossHp : o.minion ? PVE_TUNE.minionHp : PVE_TUNE.leaderHp);
   g.maxHp = Math.round(f.maxHp * hpMul);
-  if (o.minion) { g.atk = Math.round(f.atk * PVE_TUNE.minionAtk); g.skills = []; }
-  if (o.boss) g.atk = Math.round(f.atk * PVE_TUNE.bossAtk);
+  if (o.minion && !o.raw) { g.atk = Math.round(f.atk * PVE_TUNE.minionAtk); g.skills = []; }
+  if (o.boss && !o.raw) g.atk = Math.round(f.atk * PVE_TUNE.bossAtk);
   return makeUnit(g, {
-    team: 1, ctl: 'enemy', x: o.x, z: o.z, face: Math.PI, shape, kind: o.boss ? 'boss' : 'enemy', boss: o.boss, minion: o.minion, leader: !o.minion && !o.boss,
+    id: o.id, owner: o.owner, aggro: o.boss ? 14 : 9,
+    team: 1, ctl: o.ctl || 'enemy', x: o.x, z: o.z, face: o.face ?? Math.PI, shape, kind: o.boss ? 'boss' : 'enemy', boss: o.boss, minion: o.minion, leader: !o.minion && !o.boss,
     speed: o.boss ? 3.5 : speed, atkRate: o.boss ? 1.45 : atkRate, reach: o.boss ? 3.0 : reach, r: o.boss ? 1.4 : o.minion ? r * 0.8 : r, cdMul: 1.5,
   });
 }
 
-// stage: 1〜10。leader/boss と minion は enemyFighter で作った戦闘データ
-export function setupPve(w, { stage, main, mainShape, minion, minionShapes, me }) {
-  const boss = stage === 10;
-  w.dmgMul = [1, PVE_TUNE.foeDmg];
-  w.add(makeUnit(me, { team: 0, isMe: true, ctl: 'input', x: 0, z: 9, face: Math.PI }));
-  w.add(enemyUnit(main, mainShape, { x: 0, z: -7, boss }));
-  const nMin = boss ? 2 : stage <= 3 ? 1 : stage <= 6 ? 2 : 3;
-  const spawnMinion = (i) => {
-    // プレイヤー（手前 z=+9）から離れた奥側に出す
-    const a = (w.rand() * 2 - 1) * 1.25;
-    const shape = minionShapes[i % minionShapes.length];
-    w.add(enemyUnit({ ...minion, name: minion.name }, shape, { x: Math.sin(a) * 11, z: -Math.cos(a) * 11 + 1, minion: true }));
-  };
-  for (let i = 0; i < nMin; i++) spawnMinion(i);
-  if (boss) {
-    let t = 14, n = nMin;
-    w.spawner = (world, dt) => {
-      t -= dt;
-      if (t > 0) return;
-      t = 14;
-      const alive = world.units.filter((u) => u.alive && u.minion).length;
-      if (alive < 4) { spawnMinion(n++); spawnMinion(n++); world.emit('wave', {}); }
-    };
-  }
-}

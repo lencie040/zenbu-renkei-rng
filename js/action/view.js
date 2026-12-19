@@ -1,8 +1,8 @@
 // 3Dアクションバトルの見た目と操作（Three.js）
 import * as THREE from '../../vendor/three.module.min.js';
-import { createArt, dressUnit } from './art.js?v=1.3.0';
-import { icon, scatter } from '../astral.js?v=1.4.0';
-import { SKILL_TYPES, TITLES, TITLE } from '../data.js?v=1.3.0';
+import { createArt, dressUnit, textSprite } from './art.js?v=1.5.0';
+import { icon, scatter } from '../astral.js?v=1.5.0';
+import { SKILL_TYPES, TITLES, TITLE } from '../data.js?v=1.5.0';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Math.floor(n || 0).toLocaleString('ja-JP');
@@ -10,12 +10,14 @@ const SKILL_ICON = { strike: '💥', multi: '✨', pierce: '⚡', drain: '🩸',
 const signatureSkills = new Map(TITLES.filter(t => t.accent).map(t => [t.skill.name,t]));
 const SKILL_COLOR = { strike: 0xffd36b, multi: 0x8ad8ff, pierce: 0xfff1a8, drain: 0x7dff9a, heal: 0x7dff9a, guard: 0x6bb8ff, burn: 0xff7a3d, stun: 0xffe14d, rage: 0xff5a5a, weaken: 0xb97bff, execute: 0xff4d6d, gamble: 0xffcb3d, counter: 0xff9a3d };
 
-// cfg: { world, mode, area, me: {name,title,tier,sub}, foeLabel, colorOf, auto, onAuto, onExit, onEnd, sfx, room }
+// cfg: { world, mode, area, field:{map,portals}, me: {name,title,tier,sub}, colorOf, auto, onAuto, onPortal, onExit, sfx }
 export function openArena(root, cfg) {
+  const FIELD = !!cfg.field;
   const W = cfg.world;
+  const skBtn = (s, i) => `<button class="ar-b ar-sk" data-b="s${i}" title="${esc(s.name)}"><span class="ic">${icon(s.type)}</span><span class="nm">${esc(s.name)}</span><span class="cdv"></span><kbd>${i ? 'L' : 'K'}</kbd></button>`;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const isTouch = matchMedia('(pointer: coarse)').matches;
-  root.hidden = false;
+  root.hidden = false; root.classList.toggle('field', FIELD);
   document.body.classList.add('in-arena');
   const meU = W.me;
   const skills = meU.f.skills;
@@ -27,15 +29,15 @@ export function openArena(root, cfg) {
       <div class="ar-top">
         <div class="ar-bar me"><div class="ar-nm"><b>${esc(cfg.me.name)}</b> <span class="t${cfg.me.tier}">${esc(cfg.me.title)}</span></div><div class="ar-hp"><i></i></div><small class="ar-hpn"></small></div>
         <div class="ar-info"><span class="ar-time"></span><small class="ar-sub"></small></div>
-        <div class="ar-bar foe"><div class="ar-nm"></div><div class="ar-hp"><i></i></div><small class="ar-hpn"></small></div>
+        <div class="ar-bar foe" ${FIELD ? 'hidden' : ''}><div class="ar-nm"></div><div class="ar-hp"><i></i></div><small class="ar-hpn"></small></div>
       </div>
       <div class="ar-tr">
         ${cfg.mode !== 'pvp' ? `<button class="ar-auto" aria-pressed="${!!cfg.auto}">AUTO</button>` : ''}
-        <button class="ar-exit">${cfg.mode === 'pvp' ? '退出' : '逃げる'}</button>
+        ${FIELD ? '' : `<button class="ar-exit">${cfg.mode === 'pvp' ? '退出' : '逃げる'}</button>`}
       </div>
       <div class="ar-stickzone"><div class="ar-stick" hidden><i></i></div></div>
       <div class="ar-btns">
-        ${skills.map((s, i) => `<button class="ar-b ar-sk" data-b="s${i}" title="${esc(s.name)}"><span class="ic">${icon(s.type)}</span><span class="nm">${esc(s.name)}</span><span class="cdv"></span><kbd>${i ? 'L' : 'K'}</kbd></button>`).join('')}
+        ${skills.map(skBtn).join('')}
         <button class="ar-b ar-dash" data-b="dash"><span class="ic">${icon('dash')}</span><span class="nm">ダッシュ</span><span class="cdv"></span><kbd>Space</kbd></button>
         <button class="ar-b ar-atk" data-b="atk"><span class="ic">${icon('atk')}</span><span class="nm">攻撃</span><kbd>J</kbd></button>
       </div>
@@ -53,7 +55,7 @@ export function openArena(root, cfg) {
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
   const disposables = [];
   const keep = (x) => { disposables.push(x); return x; };
-  const art = createArt(scene, cfg.area, keep, reduced);
+  const art = createArt(scene, cfg.area, keep, reduced, cfg.field);
   const shadowGeo = keep(new THREE.PlaneGeometry(1,1));
   const shadowMat = keep(new THREE.MeshBasicMaterial({map:art.glow, color:0x020516, transparent:true, opacity:.96, depthWrite:false}));
 
@@ -76,7 +78,12 @@ export function openArena(root, cfg) {
     const vis = { u, root: root3, body, height };
     const tint = u.kind === 'hero' ? new THREE.Color(TITLE[u.f.titleId]?.accent || tierColor(u.isMe ? cfg.me.tier : u.f.tier || 0))
       : new THREE.Color(art.light).offsetHSL(u.minion ? .08 : -.07, -.1, -.1);
-    height = dressUnit(vis, art, tint, keep, reduced);
+    if (u.kind === 'hero' && u.avatar) height = dressAvatar(vis, u.avatar);
+    else height = dressUnit(vis, art, tint, keep, reduced);
+    if (u.kind === 'hero' && FIELD) {
+      const lab = textSprite(keep, u.name, { size: 38, sub: u.title || u.f.title || '', subColor: '#' + tierColor(u.tier ?? u.f.tier ?? 0).getHexString(), color: u.isMe ? '#ffe28a' : '#ffffff' });
+      lab.scale.multiplyScalar(0.8); lab.position.y = height + (u.isMe ? 0.55 : 0.85); root3.add(lab); vis.label = lab;
+    }
     if (!u.isMe) {
       vis.bar = hpBar(u.boss ? 0xffcb3d : 0xff5a6e);
       vis.bar.position.y = height + .22;
@@ -97,6 +104,21 @@ export function openArena(root, cfg) {
     scene.add(root3);
     VIS.set(u.id, vis);
     return vis;
+  }
+
+  // 2D画像のアバター：カメラの方を向く板。歩く向きで左右を反転する
+  function dressAvatar(vis, url) {
+    const tex = new THREE.TextureLoader().load(url, (t) => {
+      const a = (t.image.width / t.image.height) || 1;
+      vis.avW = 2.6 * Math.min(1.6, a); sp.scale.set(vis.avW, 2.6, 1);
+    });
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const sp = new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: keep(tex), transparent: true, alphaTest: 0.05 })));
+    sp.center.set(0.5, 0); sp.scale.set(2.6, 2.6, 1); sp.position.y = 0.05;
+    vis.body.add(sp); vis.avatarSp = sp; vis.avW = 2.6; vis.mats = []; vis.pose = () => {};
+    const aura = vis.aura = new THREE.Mesh(keep(new THREE.PlaneGeometry(2.2, 2.2)), keep(new THREE.MeshBasicMaterial({ map: art.rune, color: tierColor(vis.u.tier ?? 0), transparent: true, depthWrite: false, side: THREE.DoubleSide })));
+    aura.rotation.x = -Math.PI / 2; aura.position.y = 0.056; vis.root.add(aura);
+    return 2.7;
   }
 
   // ---------- 効果 ----------
@@ -293,6 +315,8 @@ export function openArena(root, cfg) {
       }
       case 'die': if (v) { v.dieT = 0; burst(e.x, 1, e.z, e.boss ? 0xffcb3d : 0xffffff, e.boss ? 40 : 16, e.boss ? 10 : 6); } break;
       case 'wave': banner('援軍が来た！'); break;
+      case 'gone': if (v) { scene.remove(v.root); VIS.delete(e.id); } break;
+      case 'revive': if (v) { v.dieT = null; v.root.position.y = 0; v.body.scale.setScalar(v.u.boss ? 1.9 : v.u.minion ? 0.75 : 1); if (v.u.kind === 'hero') v.body.scale.setScalar(1); ringFx(v.u.x, v.u.z, 2, 0x7dff9a, 0.6); } else { const u = W.units.find((x) => x.id === e.id); if (u) buildUnit(u); } break;
       case 'end': endAt = performance.now(); break;
     }
   }
@@ -363,7 +387,7 @@ export function openArena(root, cfg) {
   };
   zone.addEventListener('pointerup', stickUp); zone.addEventListener('pointercancel', stickUp);
   zone.addEventListener('contextmenu', (e) => e.preventDefault());
-  root.querySelectorAll('.ar-b').forEach((b) => {
+  function bindBtn(b) {
     b.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       const k = b.dataset.b;
@@ -372,7 +396,8 @@ export function openArena(root, cfg) {
     });
     const up = () => { if (b.dataset.b === 'atk') { atkHeld.btn = false; syncAtk(); } b.classList.remove('press'); };
     b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up); b.addEventListener('pointercancel', up);
-  });
+  }
+  root.querySelectorAll('.ar-b').forEach(bindBtn);
   function readMove() {
     let mx = 0, mz = 0;
     if (keys.has('KeyA') || keys.has('ArrowLeft')) mx -= 1;
@@ -389,7 +414,7 @@ export function openArena(root, cfg) {
   applyAuto();
   autoBtn?.addEventListener('click', () => { autoOn = !autoOn; applyAuto(); cfg.onAuto?.(autoOn); });
   let exitArm = 0;
-  $('.ar-exit').addEventListener('click', (e) => {
+  $('.ar-exit')?.addEventListener('click', (e) => {
     const b = e.currentTarget;
     if (W.over) { cfg.onExit?.(); return; }
     if (!exitArm) { b.textContent = 'もう一度押すと' + (cfg.mode === 'pvp' ? '退出' : '逃げる'); exitArm = setTimeout(() => { exitArm = 0; b.textContent = cfg.mode === 'pvp' ? '退出' : '逃げる'; }, 2000); return; }
@@ -410,7 +435,7 @@ export function openArena(root, cfg) {
     hud.meHp.parentElement.classList.toggle('low', me.hp / me.maxHp < 0.3);
     hud.meN.textContent = `${fmt(me.hp)} / ${fmt(me.maxHp)}`;
     const foes = W.units.filter((u) => u.team !== 0);
-    const main = foes.find((u) => u.boss) || foes.find((u) => u.kind === 'hero') || foes.find((u) => u.leader && u.alive) || foes.find((u) => u.alive) || foes[0];
+    const main = FIELD ? null : foes.find((u) => u.boss) || foes.find((u) => u.kind === 'hero') || foes.find((u) => u.leader && u.alive) || foes.find((u) => u.alive) || foes[0];
     if (main) {
       const k = main.id + '';
       if (k !== foeKey) { foeKey = k; hud.foeNm.innerHTML = `<b>${esc(main.name)}</b>${main.kind === 'hero' && main.f.title ? ` <span class="t${main.f.tier}">${esc(main.f.title)}</span>` : main.boss ? ' <span class="t4">BOSS</span>' : ''}`; }
@@ -418,10 +443,21 @@ export function openArena(root, cfg) {
       hud.foeN.textContent = `${fmt(main.hp)} / ${fmt(main.maxHp)}`;
     }
     const left = foes.filter((u) => u.alive).length;
-    if (W.mode === 'pve') hud.sub.textContent = `残り ${left}体`;
+    if (FIELD) {
+      const tg = W.units.filter((u) => u.alive && W.canFight(me, u)).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
+      const show = tg && (tg.boss || Math.hypot(tg.x - me.x, tg.z - me.z) < 12);
+      hud.foe.hidden = !show;
+      if (show) {
+        const k = tg.id + '';
+        if (k !== foeKey) { foeKey = k; hud.foeNm.innerHTML = `<b>${esc(tg.name)}</b>${tg.kind === 'hero' && tg.f.title ? ` <span class="t${tg.f.tier}">${esc(tg.f.title)}</span>` : tg.boss ? ' <span class="t4">BOSS</span>' : ''}`; }
+        hud.foeHp.style.width = Math.max(0, (tg.hp / tg.maxHp) * 100) + '%';
+        hud.foeN.textContent = `${fmt(tg.hp)} / ${fmt(tg.maxHp)}`;
+      }
+      hud.time.textContent = cfg.field.map.name;
+      hud.sub.textContent = cfg.info?.() || '';
+    } else if (W.mode === 'pve') hud.sub.textContent = `残り ${left}体`;
     else hud.sub.textContent = W.t > W.heatStart ? `🔥 ヒートアップ ×${W.heat().toFixed(1)}` : '';
-    const tl = W.timeLimit ? Math.max(0, W.timeLimit - W.t) : W.t;
-    hud.time.textContent = `${Math.floor(tl / 60)}:${String(Math.floor(tl % 60)).padStart(2, '0')}`;
+    if (!FIELD) { const tl = W.timeLimit ? Math.max(0, W.timeLimit - W.t) : W.t; hud.time.textContent = `${Math.floor(tl / 60)}:${String(Math.floor(tl % 60)).padStart(2, '0')}`; }
     hud.sk.forEach((b, i) => {
       const sk = me.f.skills[i], cd = me.cd['s' + i];
       b.classList.toggle('cool', cd > 0);
@@ -436,14 +472,15 @@ export function openArena(root, cfg) {
   for (const u of W.units) buildUnit(u);
   const camPos = new THREE.Vector3(meU.x, 14, meU.z + 11);
   const camLook = new THREE.Vector3(meU.x, 0, meU.z);
-  let raf = 0, last = performance.now(), countdown = cfg.countdown ?? 3, alive = true;
+  let raf = 0, last = performance.now(), countdown = cfg.countdown ?? (FIELD ? 0 : 3), alive = true, portalCd = 1.2;
   function resize() {
     const w = root.clientWidth || innerWidth, h = root.clientHeight || innerHeight;
     renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
   }
   resize();
   addEventListener('resize', resize);
-  centerEl.innerHTML = `<div class="ar-count">${Math.ceil(countdown)}</div>`;
+  if (countdown > 0) centerEl.innerHTML = `<div class="ar-count">${Math.ceil(countdown)}</div>`;
+  else if (FIELD) banner(cfg.field.map.name, 'map');
   function frame(now) {
     if (!alive) return;
     raf = requestAnimationFrame(frame);
@@ -458,8 +495,14 @@ export function openArena(root, cfg) {
     }
     readMove();
     W.step(dt * slow, input);
-    for (const e of W.ev.splice(0)) onEvent(e);
+    for (const e of W.ev.splice(0)) { onEvent(e); cfg.onEvent?.(e); }
     if (W.over && !endSent && now - endAt > 1100) { endSent = true; cfg.onEnd?.(W.result); }
+    if (FIELD && W.me && W.me.alive) {
+      portalCd = Math.max(0, portalCd - dt);
+      if (portalCd <= 0) for (const p of cfg.field.portals) {
+        if (Math.hypot(p.pos.x - W.me.x, p.pos.z - W.me.z) < 2.2) { portalCd = 1.5; cfg.onPortal?.(p); break; }
+      }
+    }
     if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0 && countdown <= 0) centerEl.innerHTML = ''; }
     // キャラ
     for (const [id, v] of VIS) {
@@ -474,6 +517,13 @@ export function openArena(root, cfg) {
       if (v.sword) { v.swing = Math.max(0, (v.swing || 0) - dt); v.sword.rotation.y = v.swing > 0 ? -1.6 + (1 - v.swing / 0.2) * 3.2 : .66; v.sword.rotation.x = v.cast > 0 ? -1.1 : v.swing > 0 ? 0 : -.29; }
       v.cast = Math.max(0, (v.cast || 0) - dt);
       v.flashT = Math.max(0, (v.flashT || 0) - dt);
+      if (v.avatarSp) {
+        const sx = Math.sin(u.face); if (Math.abs(sx) > 0.15) v.flip = sx < 0;
+        v.avatarSp.scale.x = (v.flip ? -1 : 1) * v.avW;
+        v.avatarSp.material.color.setRGB(1, v.flashT > 0 ? 0.45 : 1, v.flashT > 0 ? 0.45 : 1);
+        v.avatarSp.material.opacity = u.fx.iframe > 0 && !u.dash.t ? 0.55 + 0.45 * Math.abs(Math.sin(now / 60)) : 1;
+      }
+      if (v.label) v.label.visible = u.alive;
       for (const m of v.mats) m.emissiveIntensity = v.flashT > 0 ? 0.9 : u.wind ? 0.5 + Math.sin(now / 40) * 0.3 : 0.15;
       if (v.aura && !reduced) { v.aura.rotation.z += dt * 1.5; v.aura.material.opacity = 0.6 + Math.sin(now / 300) * 0.25; }
       v.bubble.visible = u.fx.guard.t > 0; v.spikes.visible = u.fx.counter.t > 0; v.rage.visible = u.fx.atkUp.t > 0;
@@ -488,7 +538,7 @@ export function openArena(root, cfg) {
       if (!u.alive) {
         v.dieT = (v.dieT ?? 0) + dt;
         v.body.scale.multiplyScalar(Math.max(0, 1 - dt * 4)); v.root.position.y = -v.dieT * 0.5;
-        if (v.dieT > 0.8) { scene.remove(v.root); VIS.delete(id); }
+        if (v.dieT > 0.8) { if (FIELD && u.kind === 'hero') { v.root.position.y = -50; } else { scene.remove(v.root); VIS.delete(id); } }
       }
     }
     // 予兆
@@ -512,7 +562,7 @@ export function openArena(root, cfg) {
     // 開始前は少し低い視点からエリア全体を見せ、操作開始時には追従視点に戻す。
     const intro = reduced ? 0 : Math.min(1,Math.max(0,countdown/2.5));
     const dolly = intro*intro*(3-2*intro);
-    const off = portrait ? [0, 12.5-4*dolly, 14.5] : [0, 9.5-2.75*dolly, 11.5];
+    const off = FIELD ? (portrait ? [0, 17, 17.5] : [0, 13.5, 14.5]) : portrait ? [0, 12.5-4*dolly, 14.5] : [0, 9.5-2.75*dolly, 11.5];
     const tgt = W.me.alive ? W.me : { x: camLook.x, z: camLook.z };
     camLook.x += (tgt.x - camLook.x) * Math.min(1, dt * 6); camLook.z += (tgt.z - camLook.z) * Math.min(1, dt * 6);
     camPos.set(camLook.x + off[0], off[1], camLook.z + off[2]);
@@ -575,6 +625,21 @@ export function openArena(root, cfg) {
       if (r.querySelector('.win')) scatter(r, cfg.me.tier);
     },
     banner,
+    setAuto(v) { autoOn = !!v; applyAuto(); },
+    // 装備が変わったとき：名前・スキルボタン・見た目を作り直す
+    refreshMe(info) {
+      cfg.me = info;
+      $('.ar-bar.me .ar-nm').innerHTML = `<b>${esc(info.name)}</b> <span class="t${info.tier}">${esc(info.title)}</span>`;
+      const box = $('.ar-btns');
+      box.querySelectorAll('.ar-sk').forEach((b) => b.remove());
+      box.insertAdjacentHTML('afterbegin', W.me.f.skills.map(skBtn).join(''));
+      box.querySelectorAll('.ar-sk').forEach(bindBtn);
+      hud.sk = [...root.querySelectorAll('.ar-sk')];
+      const v = VIS.get(W.me.id); if (v) { scene.remove(v.root); VIS.delete(W.me.id); }
+      const nv = buildUnit(W.me); if (!W.me.alive) nv.root.position.y = -50;
+    },
+    float(u, text, cls) { numText(text, VIS.get(u.id) || { u, height: 2 }, cls); },
+    get auto() { return autoOn; },
     destroy() {
       alive = false; cancelAnimationFrame(raf);
       removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('blur', blur); removeEventListener('resize', resize);

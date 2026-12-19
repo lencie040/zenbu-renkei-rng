@@ -1,6 +1,6 @@
 // 立体モデルとステージ。テクスチャは開戦時に一度だけ作り、同じ形の背景物は一括で描画する。
 import * as T from '../../vendor/three.module.min.js';
-import { ARENA_R } from './sim.js?v=1.3.0';
+import { ARENA_R } from './sim.js?v=1.5.0';
 
 const TAU = Math.PI*2;
 const palettes = {
@@ -8,7 +8,16 @@ const palettes = {
   station: ['#43416b','#29264b','#ffb45a','#ffde9b','#77699c'],
   rift:    ['#235180','#162953','#5beaff','#d2faff','#5286b7'],
   shrine:  ['#733f48','#372435','#ff8258','#ffcf88','#b85952'],
-  void:    ['#322453','#100e28','#c695ff','#eee1ff','#4a247f']
+  void:    ['#322453','#100e28','#c695ff','#eee1ff','#4a247f'],
+  nebula:  ['#4a2a6a','#1c0d33','#ff9ee8','#ffe3f6','#6a3a9a'],
+  abyss:   ['#2f4440','#0f1f1d','#e8c070','#f5e2b0','#365a50'],
+  apex:    ['#8a7448','#3a2c12','#fff1b8','#ffffff','#c8a860']
+};
+// フィールドの地面の色（草・石畳など）
+const GROUND = {
+  grass: ['#3f8a4e', '#4f9e58', '#2f6e40'], station: ['#5a5470', '#6a6480', '#48425e'], rift: ['#2f6a8a', '#3a7c9e', '#214f6a'],
+  shrine: ['#8a5040', '#9c6048', '#6a3a30'], void: ['#2a2040', '#352a52', '#1a1430'], nebula: ['#5a3a7a', '#6c4a8e', '#41285c'],
+  abyss: ['#3e5248', '#4a6054', '#2c3c34'], apex: ['#c8b078', '#d8c290', '#a8905a'],
 };
 
 function texture(keep,n,draw) {
@@ -93,7 +102,8 @@ function disc(keep,colors,area,rand) {
   });
 }
 
-export function createArt(scene,area,keep,reduced) {
+export function createArt(scene,area,keep,reduced,field) {
+  if(field) return createField(scene,field,keep,reduced);
   let seed=1905;
   function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;}
   const id=area.id, colors=palettes[id] || palettes.grass;
@@ -225,6 +235,166 @@ export function createArt(scene,area,keep,reduced) {
     if(reduced)return;
     motes.rotation.y=now*.000026;motes.position.y=Math.sin(now*.00071)*.95;
     lanterns.forEach((s,i)=>s.scale.setScalar(3+.45*Math.sin(i+now*.003)));
+  }
+  return {tick,geo,glow,rune,warning,light,id};
+}
+
+
+// ---------- 箱庭マップ（浮島） ----------
+function roundRect(w,d,r){
+  const s=new T.Shape();
+  s.moveTo(-w+r,-d);s.lineTo(w-r,-d);s.quadraticCurveTo(w,-d,w,-d+r);s.lineTo(w,d-r);s.quadraticCurveTo(w,d,w-r,d);
+  s.lineTo(-w+r,d);s.quadraticCurveTo(-w,d,-w,d-r);s.lineTo(-w,-d+r);s.quadraticCurveTo(-w,-d,-w+r,-d);
+  return s;
+}
+export function textSprite(keep,text,{color='#fff',size=44,sub='',subColor='#cfe',bg='rgba(6,10,26,.55)'}={}){
+  const c=document.createElement('canvas'),g=c.getContext('2d');
+  const font=`900 ${size}px "Zen Kaku Gothic New",system-ui,sans-serif`,sfont=`700 ${Math.round(size*.62)}px "Zen Kaku Gothic New",system-ui,sans-serif`;
+  g.font=font;const w1=g.measureText(text).width;g.font=sfont;const w2=sub?g.measureText(sub).width:0;
+  const W=Math.ceil(Math.max(w1,w2)+size*.9),H=Math.ceil(size*(sub?2.05:1.35));
+  c.width=W;c.height=H;
+  g.fillStyle=bg;g.beginPath();g.roundRect(0,0,W,H,H*.3);g.fill();
+  g.textAlign='center';g.textBaseline='middle';
+  if(sub){g.font=sfont;g.fillStyle=subColor;g.fillText(sub,W/2,size*.58);}
+  g.font=font;g.fillStyle=color;g.shadowColor='#000';g.shadowBlur=6;g.fillText(text,W/2,sub?size*1.42:H/2);
+  const tex=keep(new T.CanvasTexture(c));tex.colorSpace=T.SRGBColorSpace;
+  const sp=new T.Sprite(keep(new T.SpriteMaterial({map:tex,transparent:true,depthTest:false,fog:false})));
+  sp.renderOrder=20;sp.userData.aspect=W/H;sp.scale.set(.0105*W,.0105*H,1);
+  return sp;
+}
+function groundTex(keep,id,rand){
+  const [a,b,c]=GROUND[id]||GROUND.grass;
+  return texture(keep,512,g=>{
+    g.fillStyle=a;g.fillRect(-256,-256,512,512);
+    const tiled=id==='station'||id==='shrine'||id==='abyss'||id==='apex';
+    if(tiled){
+      for(let y=-256;y<256;y+=64)for(let x=-256;x<256;x+=64){
+        g.fillStyle=rand()>.5?b:c;g.globalAlpha=.55;g.fillRect(x+2,y+2,60,60);
+        g.globalAlpha=.35;g.strokeStyle='#00000055';g.lineWidth=3;g.strokeRect(x+1,y+1,62,62);
+      }
+    }
+    g.globalAlpha=1;
+    for(let i=0;i<5000;i++){g.fillStyle=i%3?b+'66':c+'88';const s=rand()*5+1;g.fillRect(rand()*512-256,rand()*512-256,s,s*(tiled?1:2.4));}
+    if(!tiled)for(let i=0;i<260;i++){g.fillStyle=rand()>.5?'#ffffff22':b;g.beginPath();g.arc(rand()*512-256,rand()*512-256,rand()*10+3,0,TAU);g.fill();}
+  });
+}
+function createField(scene,F,keep,reduced){
+  const map=F.map;let seed=1905+map.seed*977;
+  function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;}
+  const id=map.area,colors=palettes[id]||palettes.grass,[stone,deep,light,gold,haze]=colors;
+  const {w,d}=map;
+  const geo={rock:keep(new T.DodecahedronGeometry(1,0)),gem:keep(new T.OctahedronGeometry(1)),cone:keep(new T.ConeGeometry(1,1,7)),drum:keep(new T.CylinderGeometry(1,1,1,10)),box:keep(new T.BoxGeometry(1,1,1)),ball:keep(new T.SphereGeometry(1,14,9))};
+  const glow=texture(keep,128,g=>{const f=g.createRadialGradient(0,0,0,0,0,64);for(const [t,c] of [[0,'white'],[.14,'#ffffffc0'],[.42,'#ffffff38'],[1,'#ffffff00']])f.addColorStop(t,c);g.fillStyle=f;g.fillRect(-64,-64,128,128);});
+  const rune=texture(keep,256,g=>{circle(g,120,3,'white');circle(g,103,1,'white');points(g,12,()=>{g.fillStyle='white';path(g,0,82,6,108,0,126,-6,108)});});
+  const warning=texture(keep,256,g=>{g.fillStyle='#ffffff52';g.fillRect(-128,-128,256,256);circle(g,124,8,'white');circle(g,111,2,'white');points(g,16,()=>{g.fillStyle='#ffffffe0';path(g,0,82,-6,104,6,104);});});
+  // 地面と崖
+  const shape=roundRect(w+1.6,d+1.6,5);
+  const tex=groundTex(keep,id,rand);tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(1/9,1/9);
+  const top=new T.Mesh(keep(new T.ShapeGeometry(shape,24)),keep(new T.MeshLambertMaterial({map:tex})));
+  top.rotation.x=-Math.PI/2;scene.add(top);
+  const cliff=new T.Mesh(keep(new T.ExtrudeGeometry(shape,{depth:5,bevelEnabled:true,bevelSize:.8,bevelThickness:.8,bevelSegments:2,curveSegments:24})),keep(new T.MeshLambertMaterial({color:deep,flatShading:true})));
+  cliff.rotation.x=Math.PI/2;cliff.position.y=-.06;scene.add(cliff);
+  const under=new T.Mesh(keep(new T.ConeGeometry(Math.min(w,d)*1.05,Math.min(w,d)*1.1,9)),keep(new T.MeshLambertMaterial({color:deep,flatShading:true})));
+  under.rotation.x=Math.PI;under.position.y=-5.5-Math.min(w,d)*.55;under.scale.set(w/Math.min(w,d),1,d/Math.min(w,d));scene.add(under);
+  scene.fog=new T.Fog(haze,38,95);scene.background=new T.Color(haze);
+  scene.add(new T.HemisphereLight(0xe1f8ff,0x9383bf,1.6));
+  const sun=new T.DirectionalLight(0xffefc9,2);sun.position.set(-8,16,10);scene.add(sun);
+  const back=new T.DirectionalLight(light,1.8);back.position.set(6,6,-10);scene.add(back);
+
+  const batches=new Map(),mx=new T.Object3D();
+  function add(shape,color,x,y,z,sw,sh,sd,yaw=0,lit=false,lean=0){
+    const key=shape+lit;if(!batches.has(key))batches.set(key,{shape,lit,list:[]});
+    mx.position.set(x,y,z);mx.scale.set(sw,sh,sd);mx.rotation.set(0,yaw,lean);mx.updateMatrix();
+    batches.get(key).list.push([mx.matrix.clone(),new T.Color(color)]);
+  }
+  const P=F.portals||[];
+  const nearPortal=(x,z,r=5.5)=>P.some(p=>Math.hypot(p.pos.x-x,p.pos.z-z)<r);
+  const nearCenter=(x,z)=>map.kind!=='field'&&Math.hypot(x,z)<Math.min(w,d)*.55;
+  // 縁に沿って景色を並べる
+  function rim(step,inset,fn){
+    const per=[[-w,-d,w,-d],[w,-d,w,d],[w,d,-w,d],[-w,d,-w,-d]];
+    for(const [x0,z0,x1,z1] of per){
+      const L=Math.hypot(x1-x0,z1-z0),n=Math.floor(L/step);
+      for(let i=0;i<n;i++){
+        const t=(i+.5+(rand()-.5)*.6)/n;let x=x0+(x1-x0)*t,z=z0+(z1-z0)*t;
+        const nx=x0===x1?(x0>0?-1:1):0,nz=z0===z1?(z0>0?-1:1):0;
+        x+=nx*(inset+rand()*1.4);z+=nz*(inset+rand()*1.4);
+        if(nearPortal(x,z))continue;fn(x,z,rand()*TAU);
+      }
+    }
+  }
+  const tree=(x,z,a)=>{
+    const s=.7+rand()*.7;
+    if(id==='grass'||id==='shrine'||id==='nebula'){
+      add('drum','#3a2a20',x,s*1.1,z,.22*s,2.2*s,.22*s);
+      const cols=id==='grass'?['#1f6b3e','#2a8048','#3c9a56']:id==='shrine'?['#8a2a3a','#c04050','#ff8aa0']:['#6a3aa0','#a060d0','#ff9ee8'];
+      for(let j=0;j<3;j++)add('cone',cols[j],x,(2+j*.9)*s,z,(1.7-j*.42)*s,2.2*s,(1.7-j*.42)*s,a);
+    }else if(id==='station'){
+      add('box',deep,x,1.6*s,z,1.6,3.2*s,1.6,a);add('box',gold,x,3.3*s,z,1.7,.2,1.7,a,true);
+    }else if(id==='abyss'){
+      add('drum','#5a4a30',x,2*s,z,.5*s,4*s,.5*s);add('drum',gold,x,4*s,z,1.1*s,.25,1.1*s,a,true);
+    }else if(id==='apex'){
+      add('drum','#f4ecd8',x,2.2*s,z,.42*s,4.4*s,.42*s);add('box',gold,x,4.5*s,z,1.1*s,.3,1.1*s,a,true);
+    }else add('gem',rand()>.5?light:deep,x,1.4*s,z,.7*s,2.6*s,.7*s,a,false,.25);
+  };
+  rim(3.2,.8,tree);
+  rim(2.2,2.6,(x,z,a)=>{const s=.35+rand()*.6;add('rock',rand()>.5?stone:deep,x,s*.3,z,s,s*.8,s,a);});
+  // 中の小物（歩くのを邪魔しない低いもの）
+  const nIn=map.kind==='field'?Math.round(w*d/9):Math.round(w*d/22);
+  for(let i=0;i<nIn;i++){
+    const x=(rand()*2-1)*(w-4),z=(rand()*2-1)*(d-4);
+    if(nearPortal(x,z,4)||nearCenter(x,z))continue;
+    if(id==='grass'||id==='shrine'||id==='nebula')for(let j=0;j<3;j++)add('cone',id==='grass'?'#5ab86a':id==='shrine'?'#e07060':'#c890ff',x+rand()-.5,.3,z+rand()-.5,.12,.6+rand()*.5,.12,0,false,rand()-.5);
+    else if(rand()>.5)add('rock',stone,x,.12,z,.4+rand()*.4,.25,.4+rand()*.4,rand()*TAU);
+    else add('gem',light,x,.25,z,.14,.32,.14,rand()*TAU,true);
+  }
+  // エリアの目印
+  if(id==='station'&&map.kind!=='hub'){for(const z of [-d+5.2,-d+6.6])add('box',gold,0,.05,z,w*2-6,.1,.16,0,true);for(let x=-w+3;x<w-3;x+=1.1)add('box','#8a7c8c',x,.02,-d+5.9,.32,.1,2.2);}
+  if(id==='shrine'&&map.kind==='boss'){for(const x of [-3.5,3.5]){add('drum','#d74128',x,3,-d+3,.4,6,.4);}add('box','#f25233',0,6.1,-d+3,9,.45,.5);add('box','#2a1a30',0,6.6,-d+3,10,.4,.9);}
+  if(id==='abyss'){for(let j=0;j<3;j++){const gear=new T.Mesh(keep(new T.TorusGeometry(2.4+j,.35,6,10)),keep(new T.MeshLambertMaterial({color:j%2?gold:'#6a5a3a',flatShading:true})));gear.position.set(-w+6+j*5,5+j,-d-3);scene.add(gear);}}
+  // 広場：中央の噴水と像 / 闘技場：円形の石畳と柱
+  const spinners=[];
+  if(map.kind==='hub'){
+    add('drum','#c8d0e0',0,.3,0,6,.6,6);add('drum','#5ab0ff',0,.62,0,5.3,.05,5.3,0,true);
+    add('drum','#c8d0e0',0,1.6,0,.8,2.6,.8);
+    const star=new T.Mesh(keep(new T.OctahedronGeometry(1.2)),keep(new T.MeshBasicMaterial({color:'#ffe28a'})));star.position.set(0,4.2,0);scene.add(star);spinners.push(star);
+    for(const [x,z] of [[-8,6],[8,6],[-8,-6],[8,-6],[-14,0],[14,0]]){add('drum','#30364a',x,1.5,z,.18,3,.18);add('ball','#ffe9a8',x,3.2,z,.38,.38,.38,0,true);}
+  }
+  if(map.kind==='arena'){
+    const disc=new T.Mesh(keep(new T.CircleGeometry(Math.min(w,d)-1.5,96)),keep(new T.MeshLambertMaterial({color:stone})));disc.rotation.x=-Math.PI/2;disc.position.y=.03;scene.add(disc);
+    for(let i=0;i<12;i++){const a=i*TAU/12,r=Math.min(w,d)-1;add('box',deep,Math.sin(a)*r,1.8,Math.cos(a)*r,.9,3.6,.9,a);add('gem',light,Math.sin(a)*r,4.1,Math.cos(a)*r,.35,.6,.35,a,true);}
+    const ring=new T.Mesh(keep(new T.RingGeometry(Math.min(w,d)-1.9,Math.min(w,d)-1.6,96)),keep(new T.MeshBasicMaterial({color:gold,side:T.DoubleSide})));ring.rotation.x=-Math.PI/2;ring.position.y=.05;scene.add(ring);
+  }
+  if(map.kind==='boss'){
+    const ring=new T.Mesh(keep(new T.RingGeometry(7.6,8,80)),keep(new T.MeshBasicMaterial({color:light,transparent:true,opacity:.6,side:T.DoubleSide})));ring.rotation.x=-Math.PI/2;ring.position.y=.05;scene.add(ring);
+  }
+  for(const {shape,lit,list} of batches.values()){
+    const mat=keep(lit?new T.MeshBasicMaterial():new T.MeshLambertMaterial({flatShading:true}));
+    const batch=keep(new T.InstancedMesh(geo[shape],mat,list.length));
+    list.forEach(([m,c],i)=>{batch.setMatrixAt(i,m);batch.setColorAt(i,c);});scene.add(batch);
+  }
+  // ポータル
+  const portalFx=[];
+  for(const p of P){
+    const g=new T.Group();g.position.set(p.pos.x,0,p.pos.z);g.rotation.y=p.pos.face;
+    const col=new T.Color(p.locked?'#8a8fa6':p.color||light);
+    const ring=new T.Mesh(keep(new T.TorusGeometry(1.75,.16,10,48)),keep(new T.MeshBasicMaterial({color:col})));ring.position.y=2;g.add(ring);
+    const disc=new T.Mesh(keep(new T.CircleGeometry(1.6,40)),keep(new T.MeshBasicMaterial({map:glow,color:col,transparent:true,opacity:p.locked?.25:.8,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending})));disc.position.y=2;g.add(disc);
+    const pad=new T.Mesh(keep(new T.CircleGeometry(2.1,40)),keep(new T.MeshBasicMaterial({map:rune,color:col,transparent:true,opacity:.7,depthWrite:false})));pad.rotation.x=-Math.PI/2;pad.position.y=.05;g.add(pad);
+    const label=textSprite(keep,(p.locked?'🔒 ':'')+p.label,{color:p.locked?'#c8cbe0':'#fff',size:40,sub:p.sub||''});label.position.y=4.5;g.add(label);
+    scene.add(g);portalFx.push({ring,disc,pad,locked:p.locked});
+  }
+  // 遠くの星と浮遊する光
+  const dustGeo=keep(new T.BufferGeometry()),pos=[];
+  for(let i=0;i<500;i++)pos.push((rand()*2-1)*(w+30),rand()*30-12,(rand()*2-1)*(d+30));
+  dustGeo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  const motes=new T.Points(dustGeo,keep(new T.PointsMaterial({map:glow,color:light,transparent:true,opacity:.75,size:.45,blending:T.AdditiveBlending,depthWrite:false})));
+  scene.add(motes);
+  function tick(now){
+    if(reduced)return;
+    motes.rotation.y=now*.00002;
+    for(const s of spinners){s.rotation.y=now*.001;s.position.y=4.2+Math.sin(now*.002)*.3;}
+    portalFx.forEach((f,i)=>{f.ring.rotation.z=now*.0015+i;f.pad.rotation.z=-now*.0006;if(!f.locked)f.disc.material.opacity=.6+.25*Math.sin(now*.004+i);});
   }
   return {tick,geo,glow,rune,warning,light,id};
 }

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TITLE, TITLES } from '../js/data.js?v=1.3.0';
 import { SCANNERS, makeLinkCode, readLinkCode } from '../js/links.js?v=1.3.0';
-import { fullMarks, ownsFullStaff, parseStaffRow, refreshLevels } from '../js/achievements.js';
+import { fullMarks, refreshLevels } from '../js/achievements.js';
 import { publishedLevels } from '../js/kasane-levels.js';
 import { playerFighter } from '../js/battle.js?v=1.3.0';
 import { journal } from '../js/journal.js';
@@ -38,7 +38,7 @@ test('重ね太鼓の実際のUID全件で、成績に難易度がなくても�
     assert.deepEqual(scan({[uid]:{score:888000,crown:'zenryo'}}),ids.filter(id=>TITLE[id].stars<=level));
   }
 });
-test('確率、装備スキル、専用制限、ステッキの完全体所持列',()=>{
+test('確率、装備スキル、専用制限、プチプラの連携コード',()=>{
   assert.equal(new Set(TITLES.map(t=>t.id)).size,TITLES.length);
   const picks=[...ids,'pp4'];
   assert.deepEqual(picks.map(id=>TITLE[id].n),[1e6,2e6,5e6,1e7,3e7,1e7]);
@@ -46,20 +46,13 @@ test('確率、装備スキル、専用制限、ステッキの完全体所持�
     const f=playerFighter('guest',[id]);
     assert.ok(f.atk>0 && f.skills[0].cd > 0 && TITLE[id].passive);
   }
-  const name='夢追う群星のステッキ';
   assert.deepEqual(TITLE.pp4.only,['Lencie']);
-  assert.equal(ownsFullStaff([{name,own:true,fown:false}]),false);
-  assert.equal(ownsFullStaff([{name,own:true,fown:true}]),true);
-  assert.throws(()=>parseStaffRow(name+'\tYES\tNO'));
-  assert.throws(()=>parseStaffRow(name+'\tYES'));
-  assert.throws(()=>parseStaffRow('別のステッキ\tYES\tYES'));
-  const rewards=parseStaffRow(name+'\tYES\tYES');
-  assert.deepEqual(rewards,['pp1','pp4']);
+  const rewards=['pp1','pp4'];
   assert.deepEqual(readLinkCode(makeLinkCode('petit',rewards)).t,rewards);
   assert.deepEqual(readLinkCode(makeLinkCode('petit',['pp1','pp3','pp2'])).t,['pp1','pp3','pp2']);
   const render=user=>journal({user,L:new Set(),inventory:{},scans:{},gameId:'petit'});
-  assert.match(render('Lencie'),/data-staff/);
-  for(const user of ['guest','Goyo_Ota','tamakomugi']) assert.doesNotMatch(render(user),/data-staff|data-code-go|data-preview/);
+  for(const user of ['Lencie','guest','Goyo_Ota','tamakomugi']) assert.doesNotMatch(render(user),/data-staff/);
+  for(const user of ['guest','Goyo_Ota','tamakomugi']) assert.doesNotMatch(render(user),/data-code-go|data-preview/);
 });
 test('追加4種の境界値',()=>{
   for(const [game,key,prop,id,limit] of [

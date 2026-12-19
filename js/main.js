@@ -2,18 +2,19 @@
 import {
   USERS, RARITY, TITLES, TITLE, GAMES, GAME, AREAS, AREA, TREE, NODE, POTIONS, ROMAN,
   SKILL_TYPES, PASSIVES, SHAPES, titleStats, dupCoins, BASE_ROLL_TIME, skillParams,
-} from './data.js?v=1.3.0';
+} from './data.js?v=1.5.0';
 import { refreshLevels } from './achievements.js';
 import { journal } from './journal.js';
 import { medal } from './festival.js';
-import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.3.0';
-import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.3.0';
-import { PvpLink } from './net.js';
-import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS } from './yarikomi.js?v=1.4.0';
+import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.5.0';
+import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.5.0';
+import { FieldNet } from './field/net.js?v=1.5.0';
+import { MAPS, HUB, ARENA, portalPos, arrivePos } from './field/maps.js?v=1.5.0';
+import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS } from './yarikomi.js?v=1.5.0';
 
-import { crest, scatter, initArt, icon } from './astral.js?v=1.4.0';
+import { crest, scatter, initArt, icon } from './astral.js?v=1.5.0';
 initArt();
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -33,7 +34,7 @@ function freshSave() {
   return {
     v: 1, coins: 0, rolls: 0, inv: {}, first: {}, equip: [null, null], tree: { root: true },
     potions: {}, buffs: [], area: 'grass', pve: {}, pvp: { w: 0, l: 0 }, ghost: {}, linked: {}, codes: {},
-    recent: [], best: null, medals: 0, ach: {}, daily: null, dailyDays: 0, earned: 0, settings: { sound: true, cutMin: 1000, auto: false, autoEquip: true, autoBattle: false }, created: Date.now(),
+    recent: [], best: null, map: 'hub', kills: {}, medals: 0, ach: {}, daily: null, dailyDays: 0, earned: 0, settings: { sound: true, cutMin: 1000, auto: false, autoEquip: true, autoBattle: false, multi: true, hideRoll: false }, created: Date.now(),
   };
 }
 function loadSave(u) {
@@ -61,14 +62,14 @@ addEventListener('storage', (e) => {
   pauseTab();
 });
 function pauseTab() {
-  stopAuto(); endBattle(true); clearTimeout(saveTimer); PAUSED = true;
+  stopAuto(); leaveMap(); clearTimeout(saveTimer); PAUSED = true;
   openModal(`<h3 class="m-title">別のタブで開かれました</h3><p class="m-desc">データが混ざらないように、このタブは一時停止しています。</p><div class="m-actions"><button class="btn primary" data-resume>このタブで続ける</button></div>`);
   $('#modalBody').onclick = (e) => { if (e.target.closest('[data-resume]')) resumeTab(); };
 }
 function resumeTab() {
   PAUSED = false; closeModal();
   SV = loadSave(USER); claimTab();
-  applyTheme(); updateHeader(); show(currentTab);
+  applyTheme(); updateHeader(); show(currentTab); enterMap(SV.map || HUB);
 }
 
 // ================= 計算 =================
@@ -188,7 +189,7 @@ $('#loginForm').addEventListener('submit', async (e) => {
 $('#guestBtn').addEventListener('click', () => { try { localStorage.setItem(SESSION_KEY, 'guest'); } catch { /* */ } start('guest'); });
 
 function logout() {
-  stopAuto(); endBattle(true); save(true);
+  stopAuto(); leaveMap(); save(true);
   try { localStorage.removeItem(SESSION_KEY); } catch { /* */ }
   PAUSED = false;
   USER = null; SV = null; closeModal(); showLogin();
@@ -206,7 +207,8 @@ function start(user) {
   applyTheme();
   rescan(true);
   handleHashLink();
-  updateHeader(); renderRoll(); show('roll');
+  loadAvatar(); applyHide(); updateHeader(); renderRoll(); show('roll');
+  enterMap(SV.map || HUB);
   clearInterval(buffTimer); buffTimer = setInterval(tickBuffs, 1000);
   if (has('auto') && SV.settings.auto) { autoOn = true; setTimeout(() => { if (autoOn) doRoll(); }, 900); }
   updateAutoBtn();
@@ -280,7 +282,7 @@ addEventListener('focus', () => { if (SV) rescan(true); });
 function updateHeader() {
   if (!SV) return;
   $('#meName').innerHTML = `<span style="color:${USER_COLOR[USER]}">●</span> ${esc(dispName(USER))}`;
-  $('#meArea').textContent = '✦ ' + AREA[SV.area].name;
+  $('#meArea').textContent = '📍 ' + (MAPS[SV.map]?.name || AREA[SV.area].name) + '（' + AREA[SV.area].short + 'の称号）';
   const coins = $('#hCoins');
   if (coins.textContent !== fmt(SV.coins) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     coins.parentElement.animate([{transform:'scale(1)'},{transform:'scale(1.08)',borderColor:'#ffdb7e',backgroundColor:'#ffdb7e33'},{transform:'scale(1)'}],{duration:380});
@@ -312,37 +314,28 @@ function tickBuffs() {
 // ================= タブ =================
 let currentTab = 'roll';
 function show(tab) {
+  if (tab === currentTab && tab !== 'roll') tab = 'roll'; // 同じボタンでもう一度押すと閉じる
   currentTab = tab; document.body.dataset.tab=tab;
+  $('#main').hidden = tab === 'roll';
   $$('.tab').forEach((s) => (s.hidden = s.dataset.tab !== tab));
   $$('#tabs button').forEach((b) => (b.getAttribute('data-go') === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
-  ({ roll: renderRoll, titles: renderTitles, tree: renderTree, battle: renderBattleTab, potion: renderPotions, yari: renderYari, link: renderLink, settings: renderSettings })[tab]?.();
-  scrollTo({ top: 0 });
+  ({ titles: renderTitles, tree: renderTree, battle: renderAdventure, potion: renderPotions, yari: renderYari, link: renderLink, settings: renderSettings })[tab]?.();
+  $('#main').scrollTop = 0;
 }
+$('#panelX').addEventListener('click', () => show('roll'));
 $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-go]'); if (b) show(b.dataset.go); });
 
 // ================= ロール =================
-let rolling = false, autoOn = false, autoTimer = 0, cutBusy = false, cutSkip = null;
+let rolling = false, autoOn = false, autoTimer = 0, cutBusy = false, cutSkip = null, fadeT = 0;
+// ハイドロール：ロールの表示を画面の一番上に小さく出す
+function applyHide() {
+  const on = !!(SV && has('hide') && SV.settings.hideRoll);
+  document.body.classList.toggle('hide-roll', on);
+  const b = $('#hideBtn'); b.hidden = !(SV && has('hide')); b.setAttribute('aria-pressed', on);
+}
+$('#hideBtn').addEventListener('click', () => { SV.settings.hideRoll = !SV.settings.hideRoll; save(); applyHide(); });
 function renderRoll() {
-  const main = TITLE[SV.equip[0]], sub = has('sub') ? TITLE[SV.equip[1]] : null;
-  const aura = $('#aura');
-  const roller=$('#roller'), last=roller.querySelector('.medal');
-  if (last?.dataset.title !== (main?.accent ? main.id : undefined)) {
-    last?.remove();
-    if(main?.accent) {
-      roller.insertAdjacentHTML('afterbegin',medal(main));
-      roller.querySelector('.medal').dataset.title=main.id;
-    }
-  }
-  if (main) {
-    aura.className = 'aura t' + main.tier; aura.textContent = main.name;
-    $('#auraSub').innerHTML = `${odds(main.n)}・${RARITY[main.tier].name}${sub ? `　＋サブ <b class="t${sub.tier}">${esc(sub.name)}</b>` : ''}　戦闘力 ${fmt(fighterPower(myFighter()))}`;
-  } else { aura.className = 'aura'; aura.textContent = '未装備'; $('#auraSub').textContent = 'ロールして最初の称号を手に入れよう'; }
-  $('#areaSwitch').innerHTML = AREAS.map((a) => {
-    const open = areaOpen(a.id);
-    return `<button role="radio" data-area="${a.id}" aria-checked="${a.id === SV.area}" ${open ? '' : 'disabled title="スキルツリーで解禁"'}>${open ? '' : '🔒 '}${esc(a.name)}</button>`;
-  }).join('');
-  renderRecent();
-  updateAutoBtn();
+  renderRecent(); updateAutoBtn(); applyHide(); refreshMe();
 }
 function renderRecent() {
   $('#recent').innerHTML = SV.recent.map((r) => {
@@ -350,11 +343,6 @@ function renderRecent() {
     return `<li><span class="t${t.tier}">${esc(t.name)}</span><small>${r.nw ? '<b style="color:var(--gold)">NEW</b>・' : ''}${odds(t.n)}${r.c ? `・+${fmt(r.c)}🪙` : ''}</small></li>`;
   }).join('') || '<li><small>まだ何も引いていません</small></li>';
 }
-$('#areaSwitch').addEventListener('click', (e) => {
-  const b = e.target.closest('button[data-area]'); if (!b || b.disabled) return;
-  SV.area = b.dataset.area; applyTheme(); save(); updateHeader(); renderRoll();
-  toast(`📍 ${esc(AREA[SV.area].name)}へ移動　${esc(AREA[SV.area].desc)}`, AREA[SV.area].accent);
-});
 function pick(luck) {
   const P = pool();
   // 全界級以上は共有の乱数軸で各称号に luck/N の区間を確保する。
@@ -371,7 +359,7 @@ function spin(dur, luck) {
   // 回転中の表示も本番と同じ抽選。上位称号が見えるのは、実際にその確率を引いた時だけ。
   const roller = $('#roller'), name = $('#rollName');
   roller.style.setProperty('--duration', dur + 'ms');
-  roller.classList.remove('revealed', 'pop'); roller.classList.add('spinning');
+  clearTimeout(fadeT); roller.classList.remove('revealed', 'pop', 'faded'); roller.classList.add('spinning');
   $('#rollMeta').textContent = 'ロール中…';
   return new Promise((resolve) => {
     if (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -385,7 +373,7 @@ function spin(dur, luck) {
       const t = pick(luck);
       name.textContent = t.name; name.className = 'roll-name t' + t.tier;
       roller.style.setProperty('--rc', colorOf(t.tier));
-      if (k < 0.85 && !BT) sfx.tick();
+      if (k < 0.85) sfx.tick();
       setTimeout(step, 40 + 230 * k * k);
     };
     step();
@@ -408,6 +396,7 @@ async function doRoll() {
   SV.coins += coins; earn(coins);
   track('roll'); if (res.tier >= 2) track('rare'); if (res.tier >= 3) track('epic'); if (isNew) track('new');
   const st0 = starOf(SV.inv[res.id] - 1), st1 = starOf(SV.inv[res.id]);
+  if (!isNew && st1 > st0 && SV.equip[0] === res.id) setTimeout(refreshMe, 0);
   if (!isNew && st1 > st0) toast(`<b class="t${res.tier}">「${esc(res.name)}」</b>の熟練度が ${stars(st1)} に上がった！`, colorOf(res.tier));
   if (!SV.best || res.n > (TITLE[SV.best]?.n || 0)) SV.best = res.id;
   let equippedNow = false;
@@ -418,11 +407,12 @@ async function doRoll() {
   const roller = $('#roller'), name = $('#rollName');
   roller.classList.remove('spinning'); void roller.offsetWidth; roller.classList.add('revealed', 'pop');
   roller.style.setProperty('--rc', colorOf(res.tier));
-  if (!BT && currentTab === 'roll') scatter(roller, res.tier);
+  clearTimeout(fadeT); fadeT = setTimeout(() => roller.classList.add('faded'), 2600);
+  if (!document.body.classList.contains('hide-roll') && res.tier >= 2) scatter(roller, res.tier);
   name.textContent = res.name; name.className = 'roll-name t' + res.tier;
   $('#rollMeta').innerHTML = `${isNew ? '<span class="new">NEW</span>' : ''}${odds(res.n)}・${RARITY[res.tier].name}${coins ? `　<span class="coin">+${fmt(coins)} 🪙</span>` : ''}${luck >= 2 * treeLuck() && has('lucky10') && rollNo % 10 === 0 ? '　🔟ラッキー' : ''}`;
-  const cinematic = !cutBusy && res.n >= SV.settings.cutMin && !document.hidden && !BT && !modal.open;
-  if (!cinematic && !BT && !cutBusy) sfx.reveal(res.tier);
+  const cinematic = !cutBusy && res.n >= SV.settings.cutMin && !document.hidden && !modal.open;
+  if (!cinematic && !cutBusy) sfx.reveal(res.tier);
   save(); updateHeader(); renderRecent();
   if (equippedNow) { renderRoll(); if (SV.recent.length > 1) toast(`<b class="t${res.tier}">「${esc(res.name)}」</b>を装備しました`, colorOf(res.tier)); }
   if (currentTab !== 'roll' && res.tier >= 2) toast(`🎲 <b class="t${res.tier}">${esc(res.name)}</b>（${odds(res.n)}）${isNew ? ' NEW!' : ''}`, colorOf(res.tier));
@@ -468,9 +458,10 @@ $('#autoBtn').addEventListener('click', () => {
   if (autoOn) doRoll(); else clearTimeout(autoTimer);
 });
 document.addEventListener('keydown', (e) => {
-  if (!SV || modal.open || currentTab !== 'roll') return;
-  if (e.target.closest('input,textarea,select,button')) return;
-  if (e.code === 'Space' || e.key === 'Enter') { e.preventDefault(); doRoll(); }
+  if (!SV || modal.open || e.repeat) return;
+  if (e.target.closest('input,textarea,select')) return;
+  if (e.code === 'KeyR') { e.preventDefault(); doRoll(); }
+  if (e.key === 'Escape' && currentTab !== 'roll') show('roll');
 });
 
 // ================= 称号一覧 =================
@@ -587,224 +578,287 @@ function openNode(id) {
     if (!e.target.closest('[data-buy]')) return;
     if (SV.coins < n.cost || nodeState(n) !== 'ready') return;
     SV.coins -= n.cost; SV.tree[n.id] = true; save(); sfx.buy(); closeModal();
-    renderTree(); updateHeader(); updateAutoBtn();
+    renderTree(); updateHeader(); updateAutoBtn(); applyHide(); refreshMe();
     let extra = '';
-    if (n.id === 'auto') extra = '　ロール画面に「オート」ボタンが出ました';
-    if (n.fx && n.fx.area) extra = `　ロール画面でエリアを切り替えられます`;
+    if (n.id === 'auto') extra = '　ROLLボタンの横に「オート」が出ました';
+    if (n.id === 'hide') extra = '　ROLLボタンの横の「ハイド」でON/OFF';
+    if (n.fx && n.fx.area) { extra = `　広場や前のエリアのポータルから行けます`; if (FW) { const me = FW.world.me; enterMap(FW.map.id, null, { x: me.x, z: me.z, face: me.face }); } }
     if (n.id === 'sub') extra = '　称号画面でサブに装備できます';
     toast(`🌳 <b>${esc(n.name)}</b> を解禁！${extra}`, '#ffcb3d');
   };
 }
 
-// ================= バトル（3Dアクション） =================
-let battleMode = 'pve', pveArea = null, BT = null, LINK = null, pvpStatus = '';
+// ================= フィールド（3Dマップ） =================
+// ログインすると広場から始まる。マップの端のポータルで隣のマップへ。
+// 同じマップにいる人とは自動で同じ部屋になり、協力して敵を倒せる（闘技場ではプレイヤー同士で戦える）。
+const CID = Math.random().toString(36).slice(2, 10);
 const PVP_DMG = 0.1; // 対人戦は長めに遊べるよう与ダメージを下げる
-const arenaRoot = $('#arena');
-let ARENA_MOD = null;
-const loadArena = () => (ARENA_MOD ||= Promise.all([import(`./action/view.js?v=${VERSION}`), import(`./action/sim.js?v=${VERSION}`)]).then(([v, s]) => ({ ...v, ...s })).catch((e) => { ARENA_MOD = null; throw e; }));
-$('#tab-battle .seg').addEventListener('click', (e) => {
-  const b = e.target.closest('button[data-mode]'); if (!b) return;
-  if (BT) { toast('戦闘中は切り替えられません'); return; }
-  battleMode = b.dataset.mode; renderBattleTab();
-});
-function renderBattleTab() {
-  $$('#tab-battle .seg button').forEach((b) => b.setAttribute('aria-selected', b.dataset.mode === battleMode));
-  if (battleMode === 'pve') renderPve(); else renderPvp();
-}
-function needTitle() {
-  if (SV.equip[0]) return false;
-  $('#battleBody').innerHTML = '<div class="panel"><h3>称号がありません</h3><p class="note">戦うには称号が必要です。まずはロールしよう！</p></div>';
-  return true;
-}
-function stageInfo(areaId, stage) {
-  const A = AREA[areaId], boss = stage === 10;
-  const m = boss ? A.boss : A.m0 + ((A.m1 - A.m0) * (stage - 1)) / 8;
-  const [name, shape, sk] = boss ? A.bossE : A.enemies[stage - 1];
-  return { m, boss, name, shape, sk, reward: Math.round(8 * Math.pow(m, 1.6) * (boss ? 2 : 1)) };
-}
-const HOWTO = `<div class="howto">
-  <span><b>移動</b> WASD・矢印／画面の左側をドラッグ</span><span><b>攻撃</b> J・左クリック／⚔ボタン（3段目は強攻撃）</span>
-  <span><b>スキル</b> K・L／✦ボタン（装備中の称号の技）</span><span><b>ダッシュ</b> Space・Shift（一瞬無敵）</span>
-  <span><b>赤い予兆</b>が出たらダッシュでよけよう</span><span><b>AUTO</b> で自動戦闘にもできます</span></div>`;
-function renderPve() {
-  if (needTitle()) return;
-  if (!pveArea || !areaOpen(pveArea)) pveArea = SV.area;
-  const me = myFighter(), cleared = SV.pve[pveArea] || 0;
-  $('#battleBody').innerHTML = `
-    <div class="panel combat-card">
-      <div class="row" style="justify-content:space-between"><h3>あなたの戦力</h3><span class="power">戦闘力 <b>${fmt(fighterPower(me))}</b></span></div>
-      <p class="note"><b class="t${me.tier}">${esc(me.title)}</b>${me.sub ? ` ＋ ${esc(me.sub)}` : ''}　HP ${fmt(me.maxHp)}・攻撃 ${fmt(me.atk)}・防御 ${fmt(me.def)}・素早さ ${fmt(me.spd)}</p>
-      <p class="note">スキル：${me.skills.map((s) => `<b>${esc(s.name)}</b>（${SKILL_TYPES[s.type].label}・${s.cd}秒）`).join('　')}</p>
-      <p class="note">${potionTierMax() ? `勝つと確率でポーション（I〜${ROMAN[potionTierMax() - 1]}）が手に入ります` : 'スキルツリーで「ポーション I 解禁」を取ると、勝利時にポーションが手に入ります'}</p>
-      <details class="controls-help" ${matchMedia('(min-width: 701px)').matches ? 'open' : ''}><summary>操作方法</summary>${HOWTO}</details>
-    </div>
-    <div class="area-switch" id="pveAreas" style="margin-bottom:12px">${AREAS.map((a) => `<button role="radio" data-area="${a.id}" aria-checked="${a.id === pveArea}" ${areaOpen(a.id) ? '' : 'disabled'}>${areaOpen(a.id) ? '' : '🔒 '}${esc(a.name)}</button>`).join('')}</div>
-    <div class="panel stage-panel" style="--zone:${AREA[pveArea].accent}">
-      <h3>${esc(AREA[pveArea].name)}　<small class="note">クリア ${cleared}/10</small></h3>
-      <div class="stage-progress" aria-hidden="true"><i style="width:${Math.max(0,Math.min(100,cleared*10))}%"></i></div>
-      <div class="stage-grid" id="stages">${Array.from({ length: 10 }, (_, i) => {
-        const s = i + 1, info = stageInfo(pveArea, s), open = s <= cleared + 1;
-        const foe = enemyFighter(info.name, info.shape, info.sk, info.m, info.boss);
-        return `<button class="stage ${s <= cleared ? 'cleared' : open ? 'next' : ''} ${info.boss ? 'boss' : ''}" data-s="${s}" ${open ? '' : 'disabled'} title="${esc(info.name)}／戦闘力 ${fmt(fighterPower(foe))}"><span>${info.boss?'BOSS':String(s).padStart(2,'0')}</span><small>${esc(info.name)}</small><small>⚔${fmt(fighterPower(foe))}</small></button>`;
-      }).join('')}</div>
-    </div>`;
-}
-$('#battleBody').addEventListener('click', (e) => {
-  const a = e.target.closest('#pveAreas button[data-area]');
-  if (a && !a.disabled) { pveArea = a.dataset.area; renderPve(); return; }
-  const s = e.target.closest('#stages button[data-s]');
-  if (s && !s.disabled) startPve(pveArea, +s.dataset.s);
-});
-async function withArena() {
-  try { return await loadArena(); } catch (err) { toast('⚠️ 3D画面を読み込めませんでした。通信を確かめてもう一度どうぞ', '#ff6b7d'); BT = null; return null; }
-}
-async function startPve(areaId, stage) {
-  if (BT) return;
-  BT = { mode: 'pve', areaId, stage, loading: true };
-  const M = await withArena(); if (!M) return;
-  const info = stageInfo(areaId, stage), A = AREA[areaId];
-  const main = enemyFighter(info.name, info.shape, info.sk, info.m, info.boss);
-  const mi = A.enemies[Math.max(0, Math.min(8, stage - 2))];
-  const minion = enemyFighter(mi[0], mi[1], mi[2], info.m * 0.6, false);
-  const w = new M.World({ mode: 'pve' });
-  M.setupPve(w, { stage, main, mainShape: info.shape, minion, minionShapes: [mi[1]], me: myFighter() });
-  Object.assign(BT, { info, loading: false, oppPower: fighterPower(main) });
-  openArenaFor(M, w, A);
-}
-function openArenaFor(M, w, area) {
-  const me = myFighter();
-  cutSkip?.(); BT.world = w;
-  BT.arena = M.openArena(arenaRoot, {
-    world: w, mode: BT.mode, area: area || AREA[SV.area],
-    me: { name: dispName(USER), title: me.title, tier: me.tier, sub: me.sub },
-    colorOf, auto: BT.mode !== 'pvp' && !!SV.settings.autoBattle,
-    onAuto: (v) => { SV.settings.autoBattle = v; save(); },
-    onExit: () => endBattle(), onEnd: (res) => showResult(res), sfx,
-  });
-}
-function closeArena() { if (BT && BT.arena) BT.arena.destroy(); BT = null; }
-function endBattle() {
-  if (!BT) return;
-  if (BT.mode === 'pvp') { LINK?.send({ type: 'leave' }); closeLink(); }
-  closeArena();
-  renderBattleTab();
-}
-arenaRoot.addEventListener('click', (e) => {
-  if (!BT) return;
-  const go = (sel) => e.target.closest(sel);
-  if (go('#again')) { const { areaId, stage } = BT; closeArena(); startPve(areaId, stage); return; }
-  if (go('#nextStage')) { const { areaId, stage } = BT; closeArena(); startPve(areaId, Math.min(10, stage + 1)); return; }
-  if (go('#backMenu')) { const wasPvp = BT.mode === 'pvp'; if (wasPvp) { LINK?.send({ type: 'leave' }); closeLink(); } closeArena(); renderBattleTab(); return; }
-  if (go('#rematch')) { requestRematch(); return; }
-  if (go('#ghostAgain')) { const code = BT.ghostCode; closeArena(); startGhost(code); }
-});
+const worldRoot = $('#arena');
+let FMOD = null, FW = null, entering = null, AVATAR = null, lockToastT = 0;
+const loadField = () => (FMOD ||= Promise.all([import(`./action/view.js?v=${VERSION}`), import(`./action/sim.js?v=${VERSION}`)])
+  .then(([v, s]) => ({ ...v, ...s })).catch((e) => { FMOD = null; throw e; }));
+const mapOpen = (id) => { const m = MAPS[id]; return !!m && (m.kind === 'hub' || m.kind === 'arena' || areaOpen(m.area)); };
+const multiOn = () => SV.settings.multi !== false;
+const avatarKey = (u) => 'zrng:avatar:' + u;
+function loadAvatar() { try { AVATAR = localStorage.getItem(avatarKey(USER)) || null; } catch { AVATAR = null; } }
+const numIn = (v, lo, hi, def = 0) => (typeof v === 'number' && isFinite(v) ? Math.max(lo, Math.min(hi, v)) : def);
 
-function dropPotion(chance, bonusTier = 0) {
-  const max = potionTierMax();
-  if (!max || Math.random() > chance) return null;
-  const r = Math.random();
-  let tier = 1;
-  if (max >= 3 && r < 0.08 + 0.03 * bonusTier) tier = 3;
-  else if (max >= 2 && r < 0.32 + 0.04 * bonusTier) tier = 2;
-  const kinds = Object.keys(POTIONS), kind = kinds[Math.floor(Math.random() * kinds.length)];
-  const key = kind + tier;
-  SV.potions[key] = (SV.potions[key] || 0) + 1;
-  return { kind, tier };
+async function enterMap(id, at, pos) {
+  if (!SV || PAUSED) return;
+  if (!mapOpen(id)) id = HUB;
+  const ticket = entering = {};
+  let M;
+  try { M = await loadField(); } catch { if (entering === ticket) entering = null; toast('⚠️ 3D画面を読み込めませんでした。通信を確かめて再読み込みしてください', '#ff6b7d'); return; }
+  if (entering !== ticket || !SV || PAUSED) return;
+  entering = null;
+  leaveMap();
+  const map = MAPS[id], arena = map.kind === 'arena';
+  SV.map = id;
+  if (map.kind === 'field' || map.kind === 'boss') SV.area = map.area;
+  if (!areaOpen(SV.area)) SV.area = 'grass';
+  applyTheme(); save(); updateHeader();
+  const p = pos || arrivePos(map, at);
+  const w = new M.World({ bounds: { w: map.w, d: map.d }, pvp: arena, pvpMul: PVP_DMG, cid: CID, net: multiOn() ? { send: (m) => FW?.net?.send(m) } : null });
+  if (arena) w.mode = 'pvp';
+  const f = myFighter();
+  const me = M.makeUnit(f, { id: CID + ':me', owner: CID, team: arena ? CID : 0, isMe: true, ctl: 'input', x: p.x, z: p.z, face: p.face ?? Math.PI, avatar: AVATAR });
+  w.add(me);
+  FW = { M, map, world: w, host: !multiOn(), peers: new Map(), spawnT: 0, bossT: 2, deadT: 0, n: 0, net: null, online: false, ghost: null };
+  w.spawner = fieldTick;
+  const portals = map.portals.map((q) => {
+    const to = MAPS[q.to];
+    return { ...q, pos: portalPos(map, q), label: to.name, sub: to.kind === 'hub' ? '広場' : to.kind === 'arena' ? 'PvP' : AREA[to.area].name, color: AREA[to.area].accent, locked: !mapOpen(q.to) };
+  });
+  FW.view = M.openArena(worldRoot, {
+    world: w, mode: arena ? 'pvp' : 'field', area: AREA[map.area], field: { map, portals },
+    me: { name: dispName(USER), title: f.title, tier: f.tier, sub: f.sub }, colorOf,
+    auto: !arena && !!SV.settings.autoBattle, onAuto: (v) => { SV.settings.autoBattle = v; save(); },
+    onPortal, onEvent: onFieldEvent, sfx, info: fieldInfo,
+  });
+  if (multiOn()) startNet(map.id);
+  else fillFoes();
+  if (currentTab === 'battle') renderAdventure();
 }
-const potionLabel = (p) => `${POTIONS[p.kind].icon} ${POTIONS[p.kind].name} ${ROMAN[p.tier - 1]}`;
-function showResult(res) {
-  if (!BT || !BT.arena) return;
-  const win = !!res.win;
-  let coins = 0, pot = null, note = '';
-  if (BT.mode === 'pve') {
-    const areaIdx = AREAS.findIndex((a) => a.id === BT.areaId);
-    if (win) {
-      const first = (SV.pve[BT.areaId] || 0) < BT.stage;
-      coins = BT.info.reward * (first ? 3 : 1);
-      if (first) { SV.pve[BT.areaId] = BT.stage; note = '初クリアボーナス ×3！'; }
-      pot = dropPotion(BT.info.boss ? 0.55 : 0.22, areaIdx);
-    }
-  } else if (BT.mode === 'pvp') {
-    if (win) { coins = Math.max(20, Math.round(BT.oppPower / 5)); pot = dropPotion(0.6, 2); SV.pvp.w++; } else { coins = 5; SV.pvp.l++; }
-  } else if (BT.mode === 'ghost') {
-    if (win) {
-      if (SV.ghost[BT.ghostKey] !== today()) { SV.ghost[BT.ghostKey] = today(); coins = Math.max(10, Math.round(BT.oppPower / 10)); pot = dropPotion(0.3, 1); }
-      else note = 'このゴーストからの報酬は今日はもう受け取りました';
+function leaveMap() {
+  if (!FW) return;
+  const f = FW; FW = null;
+  try { f.net?.send({ t: 'bye' }); } catch { /* */ }
+  f.net?.close(); f.view?.destroy();
+}
+function fieldInfo() {
+  if (!FW) return '';
+  const A = AREA[FW.map.area];
+  const who = !multiOn() ? 'ソロ' : FW.online ? `👥 ${FW.peers.size + 1}人` : '📡 接続中…';
+  return `${FW.map.kind === 'hub' || FW.map.kind === 'arena' ? '' : esc(A.name) + '・'}${who}`;
+}
+function onPortal(p) {
+  if (p.locked) {
+    if (Date.now() - lockToastT > 2500) { lockToastT = Date.now(); toast(`🔒 「${esc(AREA[MAPS[p.to].area].name)}」は、スキルツリーで解禁すると行けます`, '#ff9a3d'); }
+    return;
+  }
+  sfx.dash();
+  enterMap(p.to, p.at);
+}
+// 自分のキャラの見た目・ステータスを今の装備に合わせる
+function refreshMe() {
+  if (!FW) return;
+  const w = FW.world, me = w.me, f = myFighter();
+  const r = me.alive ? me.hp / me.maxHp : 1;
+  Object.assign(me, { f, maxHp: f.maxHp, hp: me.alive ? Math.max(1, Math.round(f.maxHp * r)) : 0, name: f.name, title: f.title, tier: f.tier, avatar: AVATAR,
+    speed: 5.2 + Math.min(3.4, f.spd * 0.045), atkRate: Math.max(0.34, 0.52 - f.spd * 0.0018) });
+  FW.view.refreshMe?.({ name: dispName(USER), title: f.title, tier: f.tier, sub: f.sub });
+  sayHi(false);
+}
+
+// --- 敵（その部屋のホストが出す） ---
+function fieldTick(w, dt) {
+  if (!FW || FW.world !== w) return;
+  const me = w.me, map = FW.map;
+  if (!me.alive) {
+    FW.deadT -= dt;
+    if (FW.deadT <= 0) {
+      const p = map.kind === 'arena' ? { x: (Math.random() * 2 - 1) * 10, z: (Math.random() * 2 - 1) * 10 } : arrivePos(map, map.portals[0].id);
+      w.revive(me, p.x, p.z);
     }
   }
+  if (!FW.host || !map.foes) return;
+  if (map.foes.boss) {
+    FW.bossT -= dt;
+    if (FW.bossT <= 0 && !w.units.some((u) => u.boss && u.alive && u.owner === CID)) { FW.bossT = Infinity; spawnFoe(true); }
+  }
+  FW.spawnT -= dt;
+  if (FW.spawnT > 0) return;
+  FW.spawnT = 3;
+  const alive = w.units.filter((u) => u.team === 1 && u.alive && !u.boss && u.owner === CID).length;
+  if (alive < map.foes.n) spawnFoe(false);
+}
+function fillFoes() {
+  if (!FW || !FW.host || !FW.map.foes) return;
+  const have = FW.world.units.filter((u) => u.team === 1 && u.alive && !u.boss && u.owner === CID).length;
+  for (let i = have; i < FW.map.foes.n; i++) spawnFoe(false);
+}
+function spawnFoe(boss) {
+  const { M, map, world: w } = FW, A = AREA[map.area], F = map.foes;
+  const players = 1 + FW.peers.size;
+  const spot = () => {
+    for (let i = 0; i < 40; i++) {
+      const x = (Math.random() * 2 - 1) * (map.w - 4), z = (Math.random() * 2 - 1) * (map.d - 4);
+      if (w.units.some((u) => u.kind === 'hero' && u.alive && Math.hypot(u.x - x, u.z - z) < 10)) continue;
+      if (map.portals.some((q) => { const pp = portalPos(map, q); return Math.hypot(pp.x - x, pp.z - z) < 7; })) continue;
+      return { x, z };
+    }
+    return { x: 0, z: -map.d * 0.5 };
+  };
+  let f, shape, o, m;
+  if (boss) {
+    const [name, sh, sk] = A.bossE; shape = sh; m = A.boss;
+    f = enemyFighter(name, sh, sk, m, true);
+    o = { boss: true, x: 0, z: -map.d * 0.3, hpMul: 9 * (1 + 0.6 * (players - 1)) };
+  } else {
+    const [name, sh, sk] = A.enemies[F.idx[Math.floor(Math.random() * F.idx.length)]]; shape = sh;
+    m = F.m[0] + (F.m[1] - F.m[0]) * Math.random();
+    f = enemyFighter(name, sh, sk, m, false);
+    o = { ...spot(), hpMul: 2.2 };
+  }
+  const u = M.enemyUnit(f, shape, { ...o, id: CID + ':e' + (FW.n++), owner: CID });
+  u.m = m;
+  w.add(u);
+  FW.net?.send({ t: 'esp', l: [packFoe(u)] });
+  if (boss) { FW.view.banner(`${A.bossE[0]} が現れた！`, 'boss'); }
+}
+const r1 = (v) => Math.round(v * 10) / 10;
+function packFoe(u) {
+  return { id: u.id, n: u.name, sh: u.shape, b: u.boss ? 1 : 0, x: r1(u.x), z: r1(u.z), hx: r1(u.home.x), hz: r1(u.home.z), hp: Math.round(u.hp), mh: u.maxHp,
+    a: u.f.atk, d: u.f.def, s: u.f.spd, c: u.f.crit, t: u.f.tier, k: u.f.skills.map((s) => [s.type, s.name]), m: u.m };
+}
+function unpackFoe(o, from) {
+  if (!o || typeof o !== 'object' || !SHAPES[o.sh]) return null;
+  const tier = numIn(o.t, 0, RARITY.length - 1) | 0, W = FW.map.w + 2, D = FW.map.d + 2;
+  const f = {
+    name: String(o.n || '敵').slice(0, 30), title: o.b ? 'ボス' : '敵', titleId: null, tier, enemy: true, boss: !!o.b,
+    maxHp: Math.round(numIn(o.mh, 1, 1e9, 100)), atk: Math.round(numIn(o.a, 1, 1e7, 10)), def: Math.round(numIn(o.d, 1, 1e7, 10)), spd: Math.round(numIn(o.s, 1, 1e4, 10)),
+    crit: numIn(o.c, 0, 0.6), regen: 0,
+    skills: (Array.isArray(o.k) ? o.k : []).slice(0, 2).filter((k) => Array.isArray(k) && SKILL_TYPES[k[0]]).map((k) => ({ type: k[0], name: String(k[1] || '').slice(0, 24), cd: SKILL_TYPES[k[0]].cd, p: skillParams(k[0], tier) })),
+  };
+  const u = FW.M.enemyUnit(f, o.sh, { id: o.id, owner: from, ctl: 'remote', raw: true, boss: !!o.b, x: numIn(o.x, -W, W), z: numIn(o.z, -D, D) });
+  u.hp = Math.round(numIn(o.hp, 0, f.maxHp, f.maxHp)); u.m = numIn(o.m, 0, 1000, 1);
+  u.tx = u.x; u.tz = u.z; u.home = { x: numIn(o.hx, -W, W, u.x), z: numIn(o.hz, -D, D, u.z) };
+  if (u.hp <= 0) u.alive = false;
+  return u;
+}
+function sendAllFoes() {
+  if (!FW || !FW.net) return;
+  const l = FW.world.units.filter((u) => u.team === 1 && u.alive && u.owner === CID).map(packFoe);
+  if (l.length) FW.net.send({ t: 'esp', l });
+}
+
+// --- 倒した・倒された ---
+function onFieldEvent(e) {
+  if (!FW || e.type !== 'die') return;
+  const w = FW.world, u = w.unit(e.id);
+  if (!u) return;
+  if (u.kind !== 'hero' || u.local) setTimeout(() => { if (FW && FW.world === w && !u.alive) w.remove(u.id); }, 1500);
+  if (u.isMe) {
+    FW.deadT = 4;
+    FW.view.banner('やられた…　4秒後に復活', 'dead');
+    sfx.lose();
+    const k = w.unit(e.by);
+    if (FW.ghost) { w.remove(FW.ghost.id); FW.ghost = null; toast('ゴーストに負けてしまった…'); }
+    else if (FW.map.kind === 'arena' && k && k.kind === 'hero') { SV.pvp.l++; track('ghost'); save(); }
+    return;
+  }
+  if (u.team === 1) return foeReward(u);
+  if (u.kind === 'hero' && e.by === w.me.id) {
+    if (u.local) return ghostReward(u);
+    const coins = Math.max(20, Math.round(fighterPower(u.f) / 5));
+    SV.pvp.w++; SV.coins += coins; earn(coins); track('ghost');
+    const pot = dropPotion(0.5, 2);
+    toast(`⚔️ <b>${esc(u.name)}</b> を倒した！ 🪙+${fmt(coins)}${pot ? '　' + potionLabel(pot) : ''}`, '#ffcb3d');
+    sfx.win(); save(); updateHeader();
+  }
+}
+function foeReward(u) {
+  const A = AREA[FW.map.area], m = u.m || A.m0, idx = AREAS.indexOf(A);
+  let coins = u.boss ? Math.round(8 * Math.pow(m, 1.6) * 2) : Math.max(1, Math.round(2.5 * Math.pow(m, 1.5)));
+  SV.kills[A.id] = (SV.kills[A.id] || 0) + 1;
+  let note = '';
+  if (u.boss) {
+    if ((SV.pve[A.id] || 0) < 10) { SV.pve[A.id] = 10; coins *= 3; note = '初討伐ボーナス ×3！'; }
+    track('boss');
+    if (u.owner === CID) FW.bossT = 45;
+  } else SV.pve[A.id] = Math.max(SV.pve[A.id] || 0, Math.min(9, Math.floor(SV.kills[A.id] / 12)));
+  track('pve');
   SV.coins += coins; earn(coins);
-  if (BT.mode === 'pve' && win) { track('pve'); if (BT.info.boss) track('boss'); }
-  if (BT.mode !== 'pve') track('ghost');
+  const pot = dropPotion(u.boss ? 0.55 : 0.04, idx);
+  FW.view.float?.(u, `+${fmt(coins)}🪙`, 'coin');
+  if (u.boss) { toast(`👑 <b>${esc(u.name)}</b> を倒した！ 🪙+${fmt(coins)}${pot ? '　' + potionLabel(pot) : ''}${note ? '<br>' + note : ''}`, A.accent); sfx.win(); }
+  else if (pot) toast(`${potionLabel(pot)} を手に入れた！`, POTIONS[pot.kind].color);
   save(); updateHeader();
-  win ? sfx.win() : sfx.lose();
-  const why = { time: '時間切れ：残りHPの割合で判定', boss: 'ボスを倒した！', clear: '敵を全滅させた！', kill: '相手を倒した！', dead: 'やられてしまった…' }[res.why] || '';
-  const btns = BT.mode === 'pve'
-    ? `${win && BT.stage < 10 ? '<button class="btn primary" id="nextStage">次のステージへ</button>' : ''}<button class="btn" id="again">もう一度</button><button class="btn" id="backMenu">ステージ選択へ</button>`
-    : BT.mode === 'ghost' ? '<button class="btn primary" id="ghostAgain">もう一度</button><button class="btn" id="backMenu">戻る</button>'
-    : `${LINK && LINK.role === 'host' ? '<button class="btn primary" id="rematch">再戦する</button>' : LINK ? '<button class="btn" id="rematch">再戦をたのむ</button>' : ''}<button class="btn" id="backMenu">退出</button>`;
-  BT.arena.showResult(`<div class="big ${win ? 'win' : 'lose'}">${win ? 'WIN!' : 'LOSE…'}</div>
-    <p class="note">${esc(why)}${BT.mode === 'pve' ? `・撃破 ${BT.world.kills}体` : ''}・${Math.round(BT.world.t)}秒</p>
-    <p>${coins ? `🪙 +${fmt(coins)}` : ''}${pot ? `　${potionLabel(pot)} を手に入れた！` : ''}</p>${note ? `<p class="note">${esc(note)}</p>` : ''}
-    <div class="row">${btns}</div>`);
 }
 
-// --- PvP（リアルタイム3D） ---
-function renderPvp() {
-  if (needTitle()) return;
-  const me = myFighter();
-  const myCode = makeBattleCode();
-  const connecting = LINK && !BT;
-  $('#battleBody').innerHTML = `
-    <div class="panel">
-      <div class="row" style="justify-content:space-between"><h3>リアルタイム対戦</h3><span class="power">戦績 ${SV.pvp.w}勝 ${SV.pvp.l}敗</span></div>
-      <p class="note">片方が部屋を作り、もう片方が4文字の部屋コードを入れると、同じアリーナで3Dアクション対戦ができます。2分30秒で決着しなければ残りHPの割合で判定。1分を過ぎるとダメージがどんどん上がります。</p>
-      ${connecting ? `<div id="pvpWait">${LINK.code && LINK.role === 'host' ? `<p class="note" style="text-align:center;margin:8px 0 0">部屋コード</p><div class="room-code">${esc(LINK.code)}</div>` : ''}<p class="wait-note" id="pvpStatus">${esc(pvpStatus)}</p><div class="row" style="justify-content:center"><button class="btn small danger" id="pvpCancel">やめる</button></div></div>` : `
-      <div class="row" style="margin-top:8px"><button class="btn primary" id="pvpHost">部屋を作る</button></div>
-      <div class="row" style="margin-top:8px"><input type="text" id="pvpCode" maxlength="4" placeholder="部屋コード" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.2em"><button class="btn" id="pvpJoin">部屋に入る</button></div>
-      ${pvpStatus ? `<p class="wait-note">${esc(pvpStatus)}</p>` : ''}`}
-      ${HOWTO}
-    </div>
-    <div class="panel">
-      <h3>ゴースト対戦</h3>
-      <p class="note">自分のバトルコードを友だちに送ると、相手はあなたの分身（AI）と3Dで戦えます。同時にオンラインじゃなくても遊べます。勝つと1つのコードにつき1日1回報酬あり。</p>
-      <p class="note" style="margin-top:8px">あなたのバトルコード（${esc(me.title)}・戦闘力 ${fmt(fighterPower(me))}）</p>
-      <div class="row"><input type="text" readonly value="${esc(myCode)}" class="codebox" id="myBCode"><button class="btn small" id="copyBCode">コピー</button></div>
-      <div class="row" style="margin-top:10px"><input type="text" id="ghostIn" placeholder="友だちのバトルコードを貼り付け"><button class="btn" id="ghostGo">対戦</button></div>
-    </div>`;
-}
-$('#battleBody').addEventListener('click', async (e) => {
-  if (BT) return;
-  if (e.target.closest('#pvpHost')) { openLink('host'); return; }
-  if (e.target.closest('#pvpJoin')) {
-    const code = $('#pvpCode').value.trim().toUpperCase();
-    if (!/^[A-Z0-9]{4}$/.test(code)) { toast('部屋コードは4文字です'); return; }
-    openLink('guest', code); return;
-  }
-  if (e.target.closest('#pvpCancel')) { closeLink(); pvpStatus = ''; renderPvp(); return; }
-  if (e.target.closest('#copyBCode')) { try { await navigator.clipboard.writeText($('#myBCode').value); toast('バトルコードをコピーしました'); } catch { $('#myBCode').select(); } return; }
-  if (e.target.closest('#ghostGo')) startGhost($('#ghostIn').value.trim());
-});
-function setPvpStatus(text) { pvpStatus = text; if (battleMode === 'pvp' && !BT && currentTab === 'battle') renderPvp(); }
-function closeLink() { if (LINK) { LINK.close(); LINK = null; } }
-function openLink(role, code) {
-  closeLink();
-  pvpStatus = '';
-  LINK = new PvpLink({
-    onStatus: (t) => setPvpStatus(t),
-    onOpen: () => LINK.send({ type: 'hello', v: 2, f: myFighter() }),
-    onMessage: onPvpMessage,
-    onClose: () => {
-      const inFight = BT && BT.mode === 'pvp' && BT.world && !BT.world.over;
-      closeLink();
-      if (inFight) { closeArena(); toast('相手との接続が切れました', '#ff6b7d'); }
-      pvpStatus = inFight ? '相手との接続が切れました' : '';
-      if (!BT && currentTab === 'battle' && battleMode === 'pvp') renderBattleTab();
-    },
+// --- マルチプレイ ---
+function startNet(room) {
+  const n = new FieldNet({
+    room, cid: CID,
+    onMsg: (m, from) => { if (FW && FW.net === n) onNetMsg(m, from); },
+    onRole: (isHost) => { if (FW && FW.net === n) onRole(isHost); },
+    onStatus: (s) => { if (FW && FW.net === n) FW.online = s === 'online'; },
   });
-  try { role === 'host' ? LINK.host() : LINK.join(code); } catch (err) { toast('⚠️ ' + esc(err.message), '#ff6b7d'); LINK = null; }
-  renderPvp();
+  FW.net = n;
+  if (!n.available()) { FW.host = true; fillFoes(); return; }
+  n.start();
 }
-// 相手から届いた戦闘データは、知っている形に作り直してから使う
+function onRole(isHost) {
+  const w = FW.world;
+  FW.host = isHost;
+  if (isHost) {
+    for (const u of w.units.filter((x) => x.ctl === 'remote' && x.team === 1)) w.remove(u.id);
+    FW.spawnT = 0; FW.bossT = Math.min(FW.bossT, 2); fillFoes();
+  } else for (const u of w.units.filter((x) => x.team === 1 && x.owner === CID)) w.remove(u.id);
+  sayHi(true);
+}
+function sayHi(ask) {
+  if (!FW || !FW.net) return;
+  const me = FW.world.me;
+  FW.net.send({ t: 'hi', q: ask ? 1 : 0, p: { f: myFighter(), x: r1(me.x), z: r1(me.z), av: AVATAR } });
+}
+function onNetMsg(m, from) {
+  if (!m || typeof m !== 'object') return;
+  const w = FW.world;
+  if (m.t === 'hostgone') { for (const u of w.units.filter((x) => x.ctl === 'remote')) w.remove(u.id); FW.peers.clear(); return; }
+  if (typeof from !== 'string' || from === CID) return;
+  if (m.t === 'hi') {
+    const p = m.p && typeof m.p === 'object' ? m.p : {}, f = cleanFighter(p.f);
+    if (!f) return;
+    const id = from + ':me', av = typeof p.av === 'string' && /^data:image\/(png|webp|jpeg);base64,/.test(p.av) && p.av.length < 500000 ? p.av : null;
+    const isNew = !FW.peers.has(from);
+    FW.peers.set(from, { name: f.name });
+    const old = w.unit(id);
+    const u = FW.M.makeUnit(f, { id, owner: from, team: FW.map.kind === 'arena' ? from : 0, ctl: 'remote', x: old ? old.x : numIn(p.x, -FW.map.w, FW.map.w), z: old ? old.z : numIn(p.z, -FW.map.d, FW.map.d), avatar: av });
+    if (old) { u.alive = old.alive; u.hp = Math.min(old.hp, u.maxHp); w.remove(id); }
+    u.tx = u.x; u.tz = u.z;
+    w.add(u);
+    if (isNew) toast(`👋 <b>${esc(f.name)}</b> がやってきた`, '#83e9ff');
+    if (m.q) { sayHi(false); if (FW.host) sendAllFoes(); }
+    return;
+  }
+  if (m.t === 'esp' && Array.isArray(m.l)) {
+    for (const o of m.l.slice(0, 30)) {
+      if (!o || typeof o.id !== 'string' || !o.id.startsWith(from + ':') || w.unit(o.id)) continue;
+      const u = unpackFoe(o, from); if (u) w.add(u);
+    }
+    return;
+  }
+  if (m.t === 'bye') {
+    const p = FW.peers.get(from);
+    w.removeOwner(from); FW.peers.delete(from);
+    if (p) toast(`${esc(p.name)} が別の場所へ行きました`);
+    return;
+  }
+  w.onNet(m, from);
+}
+
+// 届いた戦闘データは、知っている形に作り直してから使う
 function cleanFighter(f) {
   if (!f || typeof f !== 'object') return null;
   const num = (v, lo, hi) => (typeof v === 'number' && isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo);
@@ -820,48 +874,69 @@ function cleanFighter(f) {
     crit: num(f.crit, 0, 0.6), regen: num(f.regen, 0, 0.2), skills,
   };
 }
-function onPvpMessage(d) {
-  if (!d || typeof d !== 'object' || !LINK) return;
-  if (d.type === 'hello') {
-    if (d.v !== 2) { setPvpStatus('相手のページが古いままです。お互いにページを再読み込みしてください'); return; }
-    const opp = cleanFighter(d.f);
-    if (!opp) return;
-    LINK.opp = opp;
-    if (LINK.role === 'host') startPvpBattle();
-  } else if (d.type === 'start' && LINK.role === 'guest' && LINK.opp) {
-    startPvpArena('guest');
-  } else if (d.type === 'g') {
-    if (BT && BT.mode === 'pvp' && BT.world) BT.world.onNet(d.m);
-  } else if (d.type === 'rematch' && LINK.role === 'host') {
-    startPvpBattle();
-  } else if (d.type === 'leave') {
-    toast('相手が退出しました');
-  }
-}
-function startPvpBattle() {
-  if (!LINK || !LINK.opp) return;
-  LINK.send({ type: 'start' });
-  startPvpArena('host');
-}
-async function startPvpArena(role) {
-  const M = await withArena(); if (!M || !LINK) return;
-  if (BT) closeArena();
-  const host = role === 'host';
-  const w = new M.World({ mode: 'pvp', isHost: host, net: { send: (m) => LINK && LINK.send({ type: 'g', m }) }, heatStart: 60, timeLimit: 150, dmgMul: [PVP_DMG, PVP_DMG] });
-  w.add(M.makeUnit(myFighter(), { team: 0, isMe: true, ctl: 'input', x: host ? -7 : 7, z: 0, face: host ? Math.PI / 2 : -Math.PI / 2 }));
-  w.add(M.makeUnit(LINK.opp, { team: 1, ctl: 'remote', x: host ? 7 : -7, z: 0, face: host ? -Math.PI / 2 : Math.PI / 2 }));
-  BT = { mode: 'pvp', oppPower: fighterPower(LINK.opp) };
-  battleMode = 'pvp';
-  if (currentTab !== 'battle') show('battle');
-  toast('⚔️ PvPが始まりました！');
-  openArenaFor(M, w);
-}
-function requestRematch() {
-  if (!LINK) return;
-  if (LINK.role === 'host') startPvpBattle(); else { LINK.send({ type: 'rematch' }); toast('再戦をたのみました'); }
-}
 
-// --- ゴースト ---
+function dropPotion(chance, bonusTier = 0) {
+  const max = potionTierMax();
+  if (!max || Math.random() > chance) return null;
+  const r = Math.random();
+  let tier = 1;
+  if (max >= 3 && r < 0.08 + 0.03 * bonusTier) tier = 3;
+  else if (max >= 2 && r < 0.32 + 0.04 * bonusTier) tier = 2;
+  const kinds = Object.keys(POTIONS), kind = kinds[Math.floor(Math.random() * kinds.length)];
+  const key = kind + tier;
+  SV.potions[key] = (SV.potions[key] || 0) + 1;
+  return { kind, tier };
+}
+const potionLabel = (p) => `${POTIONS[p.kind].icon} ${POTIONS[p.kind].name} ${ROMAN[p.tier - 1]}`;
+
+// --- 冒険パネル ---
+const HOWTO = `<div class="howto">
+  <span><b>移動</b> WASD・矢印／画面の左側をドラッグ</span><span><b>攻撃</b> J・左クリック／⚔ボタン（3段目は強攻撃）</span>
+  <span><b>スキル</b> K・L／✦ボタン（装備中の称号の技）</span><span><b>ダッシュ</b> Space・Shift（一瞬無敵）</span>
+  <span><b>ロール</b> R キー／ROLLボタン</span><span><b>ポータル</b> マップの端の光る輪に入ると隣のマップへ</span>
+  <span><b>赤い予兆</b>が出たらダッシュでよけよう</span><span><b>AUTO</b> で近くの敵と自動で戦います</span></div>`;
+function renderAdventure() {
+  const me = myFighter(), map = FW ? FW.map : MAPS[SV.map] || MAPS[HUB];
+  const myCode = makeBattleCode();
+  $('#battleBody').innerHTML = `
+    <div class="panel">
+      <div class="row" style="justify-content:space-between"><h3>📍 ${esc(map.name)}</h3><span class="note">${fieldInfo()}</span></div>
+      <p class="note">${map.kind === 'hub' ? '各エリアへのポータルと闘技場がある広場です。' : map.kind === 'arena' ? 'プレイヤー同士で戦える闘技場です。倒すとコインがもらえます。' : map.kind === 'boss' ? 'エリアのボスが現れるマップです。仲間と協力して倒そう。' : '敵を倒すとコインと、たまにポーションが手に入ります。'}
+      ロールは今いるエリア（<b>${esc(AREA[SV.area].name)}</b>）の称号から出ます。</p>
+      ${map.kind !== 'hub' ? '<div class="row" style="margin-top:8px"><button class="btn small" id="goHub">広場に戻る</button></div>' : ''}
+      <p class="note" style="margin-top:6px">${multiOn() ? '同じマップにいる友だちとは自動で一緒に遊べます（設定でOFFにできます）。' : 'マルチプレイはOFFです（設定でONにできます）。'}</p>
+    </div>
+    <div class="panel combat-card">
+      <div class="row" style="justify-content:space-between"><h3>あなたの戦力</h3><span class="power">戦闘力 <b>${fmt(fighterPower(me))}</b></span></div>
+      <p class="note"><b class="t${me.tier}">${esc(me.title)}</b>${me.sub ? ` ＋ ${esc(me.sub)}` : ''}　HP ${fmt(me.maxHp)}・攻撃 ${fmt(me.atk)}・防御 ${fmt(me.def)}・素早さ ${fmt(me.spd)}</p>
+      <p class="note">スキル：${me.skills.map((s) => `<b>${esc(s.name)}</b>（${SKILL_TYPES[s.type].label}・${s.cd}秒）`).join('　')}</p>
+      <p class="note">${potionTierMax() ? `敵を倒すと確率でポーション（I〜${ROMAN[potionTierMax() - 1]}）が手に入ります` : 'スキルツリーで「ポーション I 解禁」を取ると、敵を倒した時にポーションが手に入ります'}</p>
+      <details class="controls-help" ${matchMedia('(min-width: 701px)').matches ? 'open' : ''}><summary>操作方法</summary>${HOWTO}</details>
+    </div>
+    <div class="panel">
+      <h3>エリアの討伐</h3>
+      <div class="area-prog">${AREAS.map((a) => {
+        const st = SV.pve[a.id] || 0, open = areaOpen(a.id);
+        return `<div class="ap ${open ? '' : 'locked'}" style="--zone:${a.accent}"><b>${open ? '' : '🔒 '}${esc(a.name)}</b><div class="stage-progress"><i style="width:${st * 10}%"></i></div><small>${open ? `討伐 ${fmt(SV.kills[a.id] || 0)}体・${st >= 10 ? '👑 ボス討伐済み' : `段階 ${st}/10`}` : 'スキルツリーで解禁'}</small></div>`;
+      }).join('')}</div>
+      <p class="note">敵を12体倒すごとに段階が上がり、ボスを倒すと10になります。</p>
+    </div>
+    <div class="panel">
+      <h3>ゴースト対戦（闘技場）</h3>
+      <p class="note">自分のバトルコードを友だちに送ると、相手は闘技場であなたの分身（AI）と戦えます。勝つと1つのコードにつき1日1回報酬あり。</p>
+      <p class="note" style="margin-top:8px">あなたのバトルコード（${esc(me.title)}・戦闘力 ${fmt(fighterPower(me))}）</p>
+      <div class="row"><input type="text" readonly value="${esc(myCode)}" class="codebox" id="myBCode"><button class="btn small" id="copyBCode">コピー</button></div>
+      <div class="row" style="margin-top:10px"><input type="text" id="ghostIn" placeholder="友だちのバトルコードを貼り付け"><button class="btn" id="ghostGo">呼び出す</button></div>
+      <p class="note">戦績 ${SV.pvp.w}勝 ${SV.pvp.l}敗</p>
+    </div>`;
+}
+$('#battleBody').addEventListener('click', async (e) => {
+  if (e.target.closest('#goHub')) { show('roll'); enterMap(HUB); return; }
+  if (e.target.closest('#copyBCode')) { try { await navigator.clipboard.writeText($('#myBCode').value); toast('バトルコードをコピーしました'); } catch { $('#myBCode').select(); } return; }
+  if (e.target.closest('#ghostGo')) startGhost($('#ghostIn').value.trim());
+});
+
+// --- ゴースト（闘技場で自分だけが戦う相手） ---
 function makeBattleCode() {
   const f = myFighter();
   const body = b64e(JSON.stringify({ n: dispName(USER), e: [SV.equip[0], has('sub') ? SV.equip[1] : null].filter(Boolean), b: { hp: treeSum('hp'), atk: treeSum('atk'), def: treeSum('def') }, p: fighterPower(f) }));
@@ -876,23 +951,36 @@ function readBattleCode(code) {
   const cap = (v) => Math.max(0, Math.min(0.5, +v || 0));
   return { f: playerFighter(String(d.n || '???').slice(0, 20) + 'の分身', ids, { hp: cap(d.b?.hp), atk: cap(d.b?.atk), def: cap(d.b?.def) }), key: m[2] };
 }
-async function startGhost(code) {
-  if (BT) return;
+function startGhost(code) {
+  if (!FW || FW.map.kind !== 'arena') { toast('ゴーストは闘技場で呼び出せます（広場の左のポータル）'); return; }
+  if (FW.ghost) { toast('ゴーストはもう呼び出しています'); return; }
   let g;
   try { g = readBattleCode(code); } catch (e) { toast('⚠️ ' + esc(e.message), '#ff6b7d'); return; }
-  BT = { mode: 'ghost', ghostKey: g.key, ghostCode: code, oppPower: fighterPower(g.f), loading: true };
-  const M = await withArena(); if (!M) return;
-  const w = new M.World({ mode: 'ghost', heatStart: 60, timeLimit: 150, dmgMul: [PVP_DMG, PVP_DMG] });
-  w.add(M.makeUnit(myFighter(), { team: 0, isMe: true, ctl: 'input', x: 0, z: 7, face: Math.PI }));
-  w.add(M.makeUnit(g.f, { team: 1, ctl: 'ai', x: 0, z: -7, face: 0, dodge: 0.55 }));
-  BT.loading = false;
-  openArenaFor(M, w);
+  const w = FW.world, me = w.me;
+  if (!me.alive) return;
+  const u = FW.M.makeUnit(g.f, { id: CID + ':ghost' + (FW.n++), owner: CID, team: 'ghost', ctl: 'ai', only: me.id, local: true, x: Math.max(-12, Math.min(12, me.x + 7)), z: me.z, face: -Math.PI / 2, dodge: 0.55 });
+  w.add(u);
+  FW.ghost = { id: u.id, key: g.key, power: fighterPower(g.f) };
+  show('roll');
+  FW.view.banner(`${g.f.name} が現れた！`);
+}
+function ghostReward(u) {
+  const g = FW.ghost; FW.ghost = null;
+  if (!g || g.id !== u.id) return;
+  track('ghost');
+  if (SV.ghost[g.key] !== today()) {
+    SV.ghost[g.key] = today();
+    const coins = Math.max(10, Math.round(g.power / 10)), pot = dropPotion(0.3, 1);
+    SV.coins += coins; earn(coins);
+    toast(`👻 ゴーストに勝った！ 🪙+${fmt(coins)}${pot ? '　' + potionLabel(pot) : ''}`, '#ffcb3d');
+  } else toast('ゴーストに勝った！（このゴーストからの報酬は今日はもう受け取りました）');
+  sfx.win(); save(); updateHeader();
 }
 
 // ================= ポーション =================
 function renderPotions() {
   const max = potionTierMax();
-  $('#potionSub').textContent = max ? `PvE・PvPで勝つと確率でポーション I〜${ROMAN[max - 1]} が手に入ります` : 'スキルツリーの「ポーション I 解禁」で、勝利時にポーションが手に入るようになります';
+  $('#potionSub').textContent = max ? `敵を倒すと確率でポーション I〜${ROMAN[max - 1]} が手に入ります` : 'スキルツリーの「ポーション I 解禁」で、敵を倒した時にポーションが手に入るようになります';
   const cards = Object.entries(POTIONS).flatMap(([kind, P]) => P.tiers.map((t, i) => {
     const key = kind + (i + 1), n = SV.potions[key] || 0;
     return `<div class="pot" style="${n ? '' : 'opacity:.45'}"><div class="pic" style="border-color:${P.color};color:${P.color}">${P.icon}</div>
@@ -926,7 +1014,7 @@ $('#potionBody').addEventListener('click', (e) => {
 // ================= 連携画面 =================
 let journalGame = 'kasane', drumId = null;
 async function previewTitle(title) {
-  if (cutBusy || BT || !canHave(title)) return;
+  if (cutBusy || !canHave(title)) return;
   clearTimeout(autoTimer);
   await cutscene(title,false,true);
   updateRollBtn();
@@ -1094,6 +1182,19 @@ function renderSettings() {
       <div class="set-row"><label for="sCut">レア演出を出す</label><select id="sCut">${[[1000, '1/1,000以上'], [10000, '1/10,000以上'], [100000, '1/100,000以上'], [1e12, '出さない']].map(([v, l]) => `<option value="${v}" ${SV.settings.cutMin == v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     </div>
     <div class="panel">
+      <h3>マップ・マルチプレイ</h3>
+      <div class="set-row"><label for="sMulti">同じマップの人と一緒に遊ぶ（マルチプレイ）</label><input type="checkbox" id="sMulti" ${multiOn() ? 'checked' : ''}></div>
+      <p class="note">ONのとき、同じマップにいる人が見え、協力して敵を倒せます。闘技場ではプレイヤー同士で戦えます。</p>
+      ${has('hide') ? `<div class="set-row"><label for="sHide">ハイドロール（ロールを画面の一番上に小さく出す）</label><input type="checkbox" id="sHide" ${SV.settings.hideRoll ? 'checked' : ''}></div>` : ''}
+    </div>
+    <div class="panel">
+      <h3>アバター</h3>
+      <p class="note">好きな画像を選ぶと、マップ上の見た目がその画像になります（背景が透明なPNGがおすすめ）。同じマップのほかのプレイヤーにも見えます。</p>
+      <div class="row av-row">${AVATAR ? `<img class="av-prev" src="${AVATAR}" alt="今のアバター">` : '<span class="av-prev none">標準</span>'}
+        <label class="btn small">画像を選ぶ<input type="file" id="avFile" accept="image/*" hidden></label>
+        ${AVATAR ? '<button class="btn small" id="avClear">元に戻す</button>' : ''}</div>
+    </div>
+    <div class="panel">
       <h3>セーブデータの引っ越し</h3>
       <p class="note">別のブラウザや端末に移すときは、ここのコードをコピーして、移動先の同じユーザーで「読み込む」。</p>
       <textarea readonly id="saveOut">${esc(makeSaveCode())}</textarea>
@@ -1107,10 +1208,14 @@ $('#settingsBody').addEventListener('change', (e) => {
   if (e.target.id === 'sSound') SV.settings.sound = e.target.checked;
   if (e.target.id === 'sAutoEq') SV.settings.autoEquip = e.target.checked;
   if (e.target.id === 'sCut') SV.settings.cutMin = +e.target.value;
+  if (e.target.id === 'sHide') { SV.settings.hideRoll = e.target.checked; applyHide(); }
+  if (e.target.id === 'sMulti') { SV.settings.multi = e.target.checked; save(); if (FW) { const me = FW.world.me; enterMap(FW.map.id, null, { x: me.x, z: me.z, face: me.face }); } }
+  if (e.target.id === 'avFile') setAvatar(e.target.files[0]);
   save();
 });
 $('#settingsBody').addEventListener('click', async (e) => {
   if (e.target.closest('#logout')) return logout();
+  if (e.target.closest('#avClear')) { try { localStorage.removeItem(avatarKey(USER)); } catch { /* */ } AVATAR = null; refreshMe(); renderSettings(); toast('アバターを元に戻しました'); return; }
   if (e.target.closest('#copySave')) { try { await navigator.clipboard.writeText($('#saveOut').value); toast('セーブコードをコピーしました'); } catch { $('#saveOut').select(); } return; }
   if (e.target.closest('#loadSave')) {
     const m = $('#saveIn').value.trim().match(/^ZRNGS1-([A-Za-z0-9_-]+)-([0-9a-f]{8})$/);
@@ -1122,7 +1227,7 @@ $('#settingsBody').addEventListener('click', async (e) => {
       if (ev.target.closest('[data-close]')) return closeModal();
       if (!ev.target.closest('[data-yes]')) return;
       const f = freshSave(); SV = Object.assign(f, d.s, { settings: Object.assign(f.settings, d.s.settings || {}) });
-      save(true); closeModal(); stopAuto(); applyTheme(); updateHeader(); renderSettings(); toast('セーブデータを読み込みました');
+      save(true); closeModal(); stopAuto(); applyTheme(); updateHeader(); renderSettings(); enterMap(SV.map || HUB); toast('セーブデータを読み込みました');
     };
     return;
   }
@@ -1131,12 +1236,33 @@ $('#settingsBody').addEventListener('click', async (e) => {
     $('#modalBody').onclick = (ev) => {
       if (ev.target.closest('[data-close]')) return closeModal();
       if (!ev.target.closest('[data-yes]')) return;
-      stopAuto(); SV = freshSave(); save(true); closeModal(); applyTheme(); rescan(true); updateHeader(); renderSettings(); toast('データを消しました');
+      stopAuto(); SV = freshSave(); save(true); closeModal(); applyTheme(); rescan(true); updateHeader(); renderSettings(); enterMap(HUB); toast('データを消しました');
     };
   }
 });
 
+// 画像を小さくしてから保存する（通信で送るので 320px まで）
+async function setAvatar(file) {
+  if (!file || !/^image\//.test(file.type)) { toast('画像ファイルを選んでください'); return; }
+  if (file.size > 20e6) { toast('画像が大きすぎます（20MBまで）'); return; }
+  const url = URL.createObjectURL(file), img = new Image();
+  img.src = url;
+  try { await img.decode(); } catch { URL.revokeObjectURL(url); toast('画像を読み込めませんでした'); return; }
+  URL.revokeObjectURL(url);
+  const k = Math.min(1, 320 / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  let data = c.toDataURL('image/webp', 0.86);
+  if (!data.startsWith('data:image/webp')) data = c.toDataURL('image/png');
+  if (data.length > 450000) data = c.toDataURL('image/jpeg', 0.82);
+  try { localStorage.setItem(avatarKey(USER), data); } catch { toast('⚠️ 保存できませんでした（容量が足りません）', '#ff6b7d'); return; }
+  AVATAR = data; refreshMe(); renderSettings(); toast('アバターを変更しました');
+}
+
 // ================= はじめ =================
+// 手元での確認用（公開サイトでは無効）
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__zrngDev = { enterMap, get FW() { return FW; }, get SV() { return SV; }, show };
 (function boot() {
   let sess = null;
   try { sess = localStorage.getItem(SESSION_KEY); } catch { /* */ }
