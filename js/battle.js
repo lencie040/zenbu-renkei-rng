@@ -1,11 +1,11 @@
 // 戦闘データ（称号・敵のステータス）。実際の戦闘は js/action/ の3Dアクション
-import { TITLE, SHAPES, titleStats, skillParams, SKILL_TYPES, tierOf, powerOf } from './data.js?v=1.5.1';
+import { TITLE, SHAPES, titleStats, skillParams, SKILL_TYPES, tierOf, powerOf } from './data.js?v=1.6.0';
 
 // プレイヤーの戦闘データ（装備中の称号から作る）
 // bonus: スキルツリーの {hp, atk, def}（割合）
 export function playerFighter(name, titleIds, bonus = {}) {
   const main = TITLE[titleIds[0]] || TITLE.b01;
-  const sub = titleIds[1] ? TITLE[titleIds[1]] : null;
+  const sub = titleIds[1] && !TITLE[titleIds[1]]?.sealed ? TITLE[titleIds[1]] : null; // 封印級はサブにできない
   const a = titleStats(main), b = sub ? titleStats(sub) : null;
   const st = { hp: a.hp, atk: a.atk, def: a.def, spd: a.spd };
   if (b) { st.hp += b.hp * 0.5; st.atk += b.atk * 0.5; st.def += b.def * 0.5; st.spd += b.spd * 0.25; }

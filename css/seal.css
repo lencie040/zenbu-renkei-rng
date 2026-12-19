@@ -1,0 +1,97 @@
+/* 封印級（1/1億〜）
+   超越級の「黒い文字＋光る縁取り」をもとに、重ね太鼓の封印ノーツの色（黒地 #100007・赤 #ee1741・粒 #e51029）にする。
+   枠は js/seal.js が <canvas class="seal-fx"> に描く（揺れる縁と、毎秒5回動く封印の札） */
+.t8 { color: #100007; -webkit-text-stroke: .7px #ff5376; text-shadow: 0 0 5px #ff1744, 0 0 14px #ee1741, 0 0 30px #ff3155, 0 0 46px #ffe28a66; animation: sealGlow .2s steps(1) infinite; }
+@keyframes sealGlow { 50% { text-shadow: 0 0 6px #ff1744, 1px 0 14px #ee1741, -1px 0 30px #ff3155, 0 0 46px #ffe28a55; } }
+.ar-bar .t8, .tcard .t8, .recent .t8, .lt .t8, .achievement .t8 { color: #ffe6e3; -webkit-text-stroke: 0; text-shadow: 0 0 6px #ff1744, 0 0 14px #ee1741; animation: none; }
+.seal-fx { position: absolute; inset: -8px; width: calc(100% + 16px); height: calc(100% + 16px); pointer-events: none; z-index: 2; }
+.seal-fx.big { inset: -18px; width: calc(100% + 36px); height: calc(100% + 36px); }
+.seal-ink { display: inline-grid; place-items: center; width: 1.5em; height: 1.5em; margin-right: 4px; border: 1.5px solid #ff234f; background: #24000c; color: #ff5376; font-weight: 900; text-shadow: 0 0 6px #ff1744; vertical-align: middle; }
+/* 粒のある黒い地 */
+.seal-ground { background:
+  radial-gradient(circle at 12% 30%, #e5102966 0 1px, transparent 2px), radial-gradient(circle at 78% 64%, #ff879055 0 1px, transparent 2px),
+  radial-gradient(circle at 40% 85%, #e5102955 0 1px, transparent 2px), radial-gradient(circle at 64% 18%, #e5102944 0 1px, transparent 2px),
+  radial-gradient(ellipse at 50% 50%, #2a0410, #100007 70%) !important; background-size: 23px 19px, 31px 27px, 17px 29px, 37px 23px, 100% 100% !important; }
+
+/* 称号一覧のカード */
+.tcard.sealed:not(.locked) { position: relative; overflow: visible; border-color: #ee174199 !important; box-shadow: 0 0 18px #ff17443d; }
+.tcard.sealed:not(.locked) { background:
+  radial-gradient(circle at 12% 30%, #e5102966 0 1px, transparent 2px), radial-gradient(circle at 78% 64%, #ff879055 0 1px, transparent 2px),
+  radial-gradient(ellipse at 50% 40%, #2a0410, #100007 75%) !important; background-size: 23px 19px, 31px 27px, 100% 100% !important; }
+.tcard.sealed .od, .tcard.sealed .src { color: #ffb8b2; }
+.tcard.sealed.locked .seal-fx { display: none; }
+
+/* 称号の詳細 */
+#modal.sealed { overflow: visible; border-color: #ee1741aa; box-shadow: 0 0 40px #ff174455, 0 30px 80px #000c; }
+#modal.sealed #modalBody { position: relative; }
+.skill-box.unique { border: 1px solid #ee174199; background: linear-gradient(135deg, #2a0410, #12030a); box-shadow: inset 0 0 18px #ff17442e; }
+.skill-box.unique b { color: #ffe6e3; }
+.seal-cond small { display: block; color: #ffb8b2; }
+.seal-cond small.ok { color: #7dff9a; }
+.seal-note { color: #ff8790; }
+
+/* ロールの結果 */
+.roll-name-wrap { position: relative; justify-self: center; width: fit-content; max-width: 100%; padding: .1em .7em; }
+.roll-name-wrap > .seal-fx { display: none; }
+.roller.sealed .roll-name-wrap { padding: .35em 1em; background: radial-gradient(ellipse, #2a0410ee, #100007e6 75%); border-radius: 14px; }
+.roller.sealed .roll-name-wrap > .seal-fx { display: block; }
+.roller.sealed .roll-meta { color: #ffb8b2; }
+
+/* 戦闘：固有スキルのボタン */
+.ar-b.unique { --edge: #ff3155; background: radial-gradient(ellipse at 50% 20%, #5a0a1e, #100007f5 70%); box-shadow: 0 0 16px #ff174466, inset 0 0 0 3px #24000c, inset 0 0 0 4px #ff234f88; }
+.ar-b.unique .ic { color: #ffd6f0; }
+
+/* ===== 封印級の固有演出 ===== */
+#cutscene.sealed { background: #050003; display: block; overflow: hidden; color: #fff; }
+#cutscene.sealed > * { position: absolute; }
+#cutscene.sealed .sc-dark { inset: 0; background: radial-gradient(ellipse at 50% 45%, #3a0614 0, #100007 45%, #030001 80%); animation: scDark 8s both; }
+@keyframes scDark { 0% { opacity: 0 } 6% { opacity: 1 } 27% { filter: brightness(1) } 29% { filter: brightness(3.5) } 34% { filter: brightness(1) } }
+#cutscene.sealed .sc-specks { inset: -10%; background:
+  radial-gradient(circle, #e51029 0 1.2px, transparent 2px) 0 0 / 27px 23px, radial-gradient(circle, #ff8790 0 1px, transparent 2px) 9px 13px / 41px 37px,
+  radial-gradient(circle, #e51029 0 1.5px, transparent 2.5px) 5px 3px / 53px 47px; opacity: .55; animation: scSpeck .2s steps(1) infinite, scSpeckOut 8s both; }
+@keyframes scSpeck { 50% { transform: translate(3px, -2px); } }
+@keyframes scSpeckOut { 0%, 26% { opacity: .55 } 33%, 100% { opacity: .12 } }
+#cutscene.sealed .sc-warn { top: calc(12% + env(safe-area-inset-top)); left: 0; right: 0; text-align: center; font: 400 clamp(1rem, 4vw, 1.6rem) var(--display); letter-spacing: .5em; color: #ff5376; text-shadow: 0 0 10px #ff1744; animation: scWarn 8s both; }
+@keyframes scWarn { 0%, 4% { opacity: 0 } 8%, 25% { opacity: 1 } 26% { opacity: .2 } 27% { opacity: 1 } 29%, 100% { opacity: 0 } }
+#cutscene.sealed .sc-gate { left: 50%; top: 45%; width: min(62vmin, 520px); aspect-ratio: 1; translate: -50% -50%; animation: scGate 8s both; }
+#cutscene.sealed .sc-gate .seal-fx { inset: 0; width: 100%; height: 100%; }
+@keyframes scGate { 0%, 3% { opacity: 0; scale: 1.25; filter: brightness(1) } 8% { opacity: 1; scale: 1 } 25% { scale: 1.02; rotate: 0deg } 27% { scale: 1.04; rotate: 1.5deg; filter: brightness(1) } 29% { opacity: 1; scale: 1.18; filter: brightness(2) } 33%, 100% { opacity: 0; scale: 1.6 } }
+#cutscene.sealed .sc-kanji { left: 50%; top: 45%; translate: -50% -50%; font: 400 min(40vmin, 330px)/1 var(--display); color: #100007; -webkit-text-stroke: 2px #ff234f; text-shadow: 0 0 18px #ff1744, 0 0 60px #ee1741; animation: scKanji 8s both, sealGlow .2s steps(1) infinite; }
+@keyframes scKanji { 0%, 4% { opacity: 0; scale: 2.2; filter: blur(0) } 8% { opacity: 1; scale: 1 } 9% { scale: 1.04 } 10%, 24% { scale: 1 } 26% { scale: 1.06; translate: -49% -50% } 27% { translate: -51% -50% } 28% { scale: 1.12; translate: -50% -50%; opacity: 1; filter: blur(0) } 32%, 100% { opacity: 0; scale: 2.4; filter: blur(8px) } }
+#cutscene.sealed .sc-crack { left: 50%; top: 45%; width: min(56vmin, 470px); aspect-ratio: 1; translate: -50% -50%; opacity: 0; animation: scCrack 8s both; }
+#cutscene.sealed .sc-crack path { fill: none; stroke: #fff; stroke-width: 2.4; filter: drop-shadow(0 0 6px #fff) drop-shadow(0 0 12px #ff8fd0); stroke-dasharray: 400; stroke-dashoffset: 400; animation: scCrackDraw 8s both; }
+@keyframes scCrack { 0%, 20% { opacity: 0 } 21%, 28% { opacity: 1 } 32%, 100% { opacity: 0 } }
+@keyframes scCrackDraw { 0%, 20% { stroke-dashoffset: 400 } 28%, 100% { stroke-dashoffset: 0 } }
+#cutscene.sealed .sc-flash { inset: 0; background: radial-gradient(circle at 50% 45%, #fff, #ffd6f0 30%, transparent 70%); opacity: 0; animation: scFlash 8s both; }
+@keyframes scFlash { 0%, 28% { opacity: 0 } 29.5% { opacity: 1 } 40%, 100% { opacity: 0 } }
+#cutscene.sealed .sc-tile { left: 50%; top: 45%; width: var(--w); height: var(--h); background: #24000c; border: 2px solid #ff234f; box-shadow: 0 0 10px #ff1744; opacity: 0; animation: scTile 8s both; }
+@keyframes scTile { 0%, 28.5% { opacity: 0; transform: translate(-50%, -50%) } 29% { opacity: 1; transform: translate(calc(-50% + var(--x0)), calc(-50% + var(--y0))) rotate(0) } 45%, 100% { opacity: 0; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) rotate(var(--r)) } }
+#cutscene.sealed .sc-reveal { left: 0; right: 0; top: 50%; translate: 0 -50%; display: grid; justify-items: center; gap: 10px; padding: 0 16px; animation: scReveal 8s both; }
+@keyframes scReveal { 0%, 31% { opacity: 0; scale: .9 } 36%, 100% { opacity: 1; scale: 1 } }
+#cutscene.sealed .sc-odds { font: 900 clamp(1rem, 3.6vw, 1.5rem) var(--body); color: #ffb8b2; letter-spacing: .12em; text-shadow: 0 0 10px #ff1744; }
+#cutscene.sealed .sc-namewrap { position: relative; padding: .55em 1.3em; background: radial-gradient(ellipse, #2a0410f0, #100007f0 75%); border-radius: 22px; }
+#cutscene.sealed .sc-name { font: 400 clamp(2rem, min(9vw, 11svh), 5.6rem)/1.15 var(--display); text-align: center; overflow-wrap: anywhere; text-wrap: balance; }
+#cutscene.sealed .sc-rar { font: 400 clamp(1.1rem, 4vw, 1.8rem) var(--display); color: #ffe6e3; letter-spacing: .35em; text-shadow: 0 0 8px #ff1744, 0 0 20px #ee1741, 0 2px 0 #100007; }
+#cutscene.sealed .sc-skill { font-size: clamp(.85rem, 2.8vw, 1.05rem); color: #ffe6e3; background: #24000ccc; border: 1px solid #ff234f; padding: 4px 14px; border-radius: 99px; }
+#cutscene.sealed .cs-skip { position: absolute; bottom: calc(18px + env(safe-area-inset-bottom)); left: 50%; translate: -50% 0; color: #ffb8b2; animation: scReveal 8s both; }
+#cutscene.sealed .cs-demo { top: calc(14px + env(safe-area-inset-top)); left: 50%; translate: -50% 0; z-index: 5; }
+
+/* 称号ごとの固有の絵：儚き天界の姫＝四方に伸びて回る光のレーザー */
+#cutscene.sealed .sc-art { left: 50%; top: 50%; width: 0; height: 0; opacity: 0; animation: scArt 8s both; }
+@keyframes scArt { 0%, 30% { opacity: 0 } 36%, 100% { opacity: 1 } }
+.sc-art-sx1 .beams { position: absolute; left: 0; top: 0; animation: scSpin 7s linear infinite; }
+.sc-art-sx1 .beams i { position: absolute; left: 0; top: 0; width: 150vmax; height: clamp(16px, 4vmin, 40px); translate: 0 -50%; transform-origin: 0 50%; rotate: calc(var(--k) * 90deg);
+  background: linear-gradient(90deg, #fff 0, #fff8 30%, #ff8fd0aa 55%, transparent 90%); filter: drop-shadow(0 0 14px #ff8fd0) drop-shadow(0 0 30px #ffd6f0); border-radius: 99px; mix-blend-mode: screen; }
+.sc-art-sx1 .halo { position: absolute; left: 0; top: 0; width: min(50vmin, 420px); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: radial-gradient(circle, #fff 0, #ffd6f0aa 18%, #ff8fd033 45%, transparent 70%); animation: scBreathe 2.4s ease-in-out infinite; }
+.sc-art-sx1 .feather { position: absolute; left: var(--fx); top: var(--fy); width: 10px; height: 22px; border-radius: 50% 50% 50% 50% / 70% 70% 30% 30%; background: linear-gradient(#fff, #ffd6f0); opacity: .85; filter: drop-shadow(0 0 6px #ff8fd0); animation: scFeather var(--fd) linear infinite; animation-delay: var(--fl); }
+@keyframes scSpin { to { rotate: 360deg } }
+@keyframes scBreathe { 50% { scale: 1.12; opacity: .8 } }
+@keyframes scFeather { 0% { transform: translate(0, -40vh) rotate(0) } 100% { transform: translate(6vw, 50vh) rotate(260deg) } }
+
+@media (prefers-reduced-motion: reduce) {
+  .t8 { animation: none; }
+  #cutscene.sealed .sc-specks, .sc-art-sx1 .beams, .sc-art-sx1 .halo, .sc-art-sx1 .feather, #cutscene.sealed .sc-kanji { animation-iteration-count: 1; }
+  #cutscene.sealed .sc-tile { display: none; }
+}
+/* ロールの水晶も封印色に */
+.roller.sealed .crest { filter: grayscale(1) brightness(.5) sepia(1) hue-rotate(-50deg) saturate(6) drop-shadow(0 0 16px #ff1744); }

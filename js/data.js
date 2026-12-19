@@ -18,7 +18,10 @@ export const RARITY = [
   { key: 'mythic', name: 'ミシック', min: 100000, color: '#ff5c95' },
   { key: 'exalted', name: '全界級', min: 1000000, color: '#ffffff' },
   { key: 'transcend', name: '超越級', min: 10000000, color: '#000000' },
+  // 全プレイヤーが羨む最上位。称号ごとに固有スキルがあり、サブには付けられない
+  { key: 'sealed', name: '封印級', min: 100000000, color: '#ff1744' },
 ];
+export const SEALED_TIER = 8;
 export const tierOf = (n) => { let t = 0; RARITY.forEach((r, i) => { if (n >= r.min) t = i; }); return t; };
 
 // ---------- 能力（スキル）の種類 ----------
@@ -37,6 +40,8 @@ export const SKILL_TYPES = {
   execute: { label: '処刑', cd: 6, desc: (p) => `前方へ突進して斬る（攻撃力の${pct(p.mult)}）。HP35%以下の敵には2倍` },
   gamble: { label: '博打', cd: 4, desc: (p) => `近くの敵に隕石。攻撃力の${pct(p.min)}〜${pct(p.max)}` },
   counter: { label: '反撃', cd: 9, desc: (p) => `${p.turns * 1.5}秒間、受けたダメージの${pct(p.pct)}をはね返す` },
+  // 封印級の固有スキル（その称号だけが使える。再使用 20〜30秒）
+  hate: { label: '固有', cd: 22, unique: true, desc: (p) => `前後左右に大きな光のレーザーを${p.dur}秒照射。レーザーは自分を軸に回転し、当たった敵に0.5秒ごとに攻撃力の${pct(p.mult)}` },
 };
 function pct(v) { return Math.round(v * 100) + '%'; }
 
@@ -56,6 +61,7 @@ export function skillParams(type, tier) {
     case 'execute': return { mult: 1.2 + 0.1 * T };
     case 'gamble': return { min: 0.2, max: 2.6 + 0.4 * T };
     case 'counter': return { pct: 0.5 + 0.08 * T, turns: 2 };
+    case 'hate': return { mult: 0.85, dur: 6, beams: 4, len: 12, w: 1.6, spin: 1.25 };
   }
   return {};
 }
@@ -254,6 +260,15 @@ const RAW = [
   ['pp3', '武器コレクター', 200000, 'atk', 'multi', '武器庫', { game: 'petit', only: ['Lencie'], cond: '武器を30個以上所持' }],
   ['pp2', '武器ランクの支配者', 2000000, 'atk', 'pierce', 'ランク外の一撃', { game: 'petit', only: ['Lencie'], pas: ['atk', 20], cond: '武器の8割以上を所持' }],
   ['pp4', '夢追う星詠み', 10000000, 'atk', 'multi', '群星のパレード', { game:'petit', only:['Lencie'], cond:'夢追う群星のステッキ（完全体）を所持', accent:'#ffb5e6', pas:['crit',18], d:'完成したステッキをひと振り。小さな星たちが銀河を描く。' }],
+  // 封印級（1/1億〜）。解放条件は seal に書く（いくつ以上満たせばよいか＋条件の一覧）
+  ['sx1', '儚き天界の姫', 100000000, 'atk', 'hate', '魂のハテ', { game:'kasane', accent:'#ffc8ec', pas:['regen',8],
+    seal:{ need:2, of:[
+      { title:'pp4', label:'称号「夢追う星詠み」を入手' },
+      { chart:'n:lencie - news::Oni', label:'重ね太鼓「フィレイシェーNEWS」（おに）を全良' },
+      { chart:'u:yume_ak - 恋月星::Oni', label:'重ね太鼓「恋月星」（おに）を全良' },
+      { chart:'editor:0804f6bc-5e70-4dc0-a93b-30d6e8bec293::おに', label:'重ね太鼓「ミルキキシェー★」（おに）を全良' },
+    ] },
+    d:'天の果てから舞い降りた、触れれば消えてしまいそうな姫。その祈りは光の刃となって、四方の闇を切り払う。' }],
   // オリキャラTCG（連携コード）
   ['tc1', 'デュエリスト', 2000, 'bal', 'gamble', 'ドロー！', { game: 'tcg', cond: 'TCGで1回対戦する' }],
   ['tc3', 'パック開封師', 60000, 'bal', 'gamble', '開封の儀', { game: 'tcg', cond: 'パックを50個開ける' }],
@@ -277,8 +292,8 @@ export const TITLES = RAW.map(([id, name, n, shape, skill, skillName, x = {}]) =
   return {
     id, name, n, shape, tier,
     skill: { type: skill, name: skillName, cd: SKILL_TYPES[skill].cd, p: skillParams(skill, tier) },
-    area: x.area || null, game: x.game || null, cond: x.stars ? `★${x.stars}以上の譜面で全良以上` : x.cond || '', only: x.only || null,
-    stars: x.stars || 0, accent: x.accent || null,
+    area: x.area || null, game: x.game || null, cond: x.stars ? `★${x.stars}以上の譜面で全良以上` : x.seal ? `次のうち${x.seal.need}つ以上：` + x.seal.of.map((c) => c.label).join('／') : x.cond || '', only: x.only || null,
+    stars: x.stars || 0, accent: x.accent || null, seal: x.seal || null, sealed: tier >= SEALED_TIER,
     passive: x.pas ? { type: x.pas[0], v: x.pas[1] } : null, desc: x.d || '',
   };
 });

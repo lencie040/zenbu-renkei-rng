@@ -50,7 +50,7 @@ const SKILL_RANGE = { strike: 3.4, drain: 4.2, stun: 4.6, execute: 6, multi: 9, 
 export class World {
   // o: { bounds:{w,d}, pvp:bool, net:{send}, cid }
   constructor(o = {}) {
-    this.t = 0; this.units = []; this.projs = []; this.zones = []; this.later = []; this.ev = [];
+    this.t = 0; this.units = []; this.projs = []; this.zones = []; this.beams = []; this.later = []; this.ev = [];
     this.bounds = o.bounds || { w: ARENA_R, d: ARENA_R };
     this.pvp = !!o.pvp; this.pvpMul = o.pvpMul ?? 0.1; this.foeDmg = o.foeDmg ?? PVE_TUNE.foeDmg;
     this.net = o.net || null; this.cid = o.cid || 'me';
@@ -241,6 +241,11 @@ export class World {
         this.later.push({ t: 0.6, fn: () => { this.aoe(u, tx, tz, 2.8, 1, { gamble: [p.min, p.max], noCrit: true, kb: 5 }); this.emit('boom', { x: tx, z: tz, r: 2.8, kind: 'meteor' }); } });
         break;
       case 'counter': u.fx.counter = { v: p.pct, t: p.turns * 1.5 }; break;
+      // 魂のハテ：自分を軸に回る光のレーザー（前後左右）。当たった敵には0.5秒ごとにダメージ
+      case 'hate':
+        this.beams = this.beams.filter((b) => b.owner !== u);
+        this.beams.push({ owner: u, t: p.dur, dur: p.dur, ang: face, spin: p.spin, len: p.len, w: p.w, mult: p.mult, n: p.beams, hitT: {} });
+        break;
     }
     if (!replay) this.send(u, { k: 'sk', i, tx: r2(tx), tz: r2(tz) });
     return true;
@@ -321,6 +326,7 @@ export class World {
     for (const u of this.units) this.stepUnit(u, dt, input);
     this.stepProjs(dt);
     this.stepZones(dt);
+    this.stepBeams(dt);
     this.separate();
     if (this.spawner) this.spawner(this, dt);
     if (this.net) {
@@ -394,6 +400,26 @@ export class World {
       }
     }
     this.projs = this.projs.filter((p) => !p.dead);
+  }
+  stepBeams(dt) {
+    for (const b of this.beams) {
+      const A = b.owner;
+      b.t -= dt; b.ang += b.spin * dt;
+      if (!A.alive || !this.units.includes(A)) { b.t = 0; continue; }
+      for (const k in b.hitT) b.hitT[k] -= dt;
+      for (const V of this.foesOf(A)) {
+        if (!V.alive || b.hitT[V.id] > 0) continue;
+        const dx = V.x - A.x, dz = V.z - A.z;
+        for (let i = 0; i < b.n; i++) {
+          const a = b.ang + (i * Math.PI * 2) / b.n, ux = Math.sin(a), uz = Math.cos(a), along = dx * ux + dz * uz;
+          if (along < -V.r || along > b.len + V.r || Math.abs(dx * uz - dz * ux) > b.w / 2 + V.r) continue;
+          b.hitT[V.id] = 0.5;
+          this.hit(A, V, b.mult, { pierce: true, kb: 0.8 });
+          break;
+        }
+      }
+    }
+    this.beams = this.beams.filter((b) => b.t > 0);
   }
   stepZones(dt) {
     for (const zn of this.zones) {

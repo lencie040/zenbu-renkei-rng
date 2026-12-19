@@ -1,20 +1,20 @@
 // 3Dアクションバトルの見た目と操作（Three.js）
 import * as THREE from '../../vendor/three.module.min.js';
-import { createArt, dressUnit, textSprite } from './art.js?v=1.5.1';
-import { icon, scatter } from '../astral.js?v=1.5.1';
-import { SKILL_TYPES, TITLES, TITLE } from '../data.js?v=1.5.1';
+import { createArt, dressUnit, textSprite } from './art.js?v=1.6.0';
+import { icon, scatter } from '../astral.js?v=1.6.0';
+import { SKILL_TYPES, TITLES, TITLE } from '../data.js?v=1.6.0';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Math.floor(n || 0).toLocaleString('ja-JP');
 const SKILL_ICON = { strike: '💥', multi: '✨', pierce: '⚡', drain: '🩸', heal: '💚', guard: '🛡', burn: '🔥', stun: '💫', rage: '😤', weaken: '☠', execute: '🗡', gamble: '🎲', counter: '↩' };
 const signatureSkills = new Map(TITLES.filter(t => t.accent).map(t => [t.skill.name,t]));
-const SKILL_COLOR = { strike: 0xffd36b, multi: 0x8ad8ff, pierce: 0xfff1a8, drain: 0x7dff9a, heal: 0x7dff9a, guard: 0x6bb8ff, burn: 0xff7a3d, stun: 0xffe14d, rage: 0xff5a5a, weaken: 0xb97bff, execute: 0xff4d6d, gamble: 0xffcb3d, counter: 0xff9a3d };
+const SKILL_COLOR = { strike: 0xffd36b, multi: 0x8ad8ff, pierce: 0xfff1a8, drain: 0x7dff9a, heal: 0x7dff9a, guard: 0x6bb8ff, burn: 0xff7a3d, stun: 0xffe14d, rage: 0xff5a5a, weaken: 0xb97bff, execute: 0xff4d6d, gamble: 0xffcb3d, counter: 0xff9a3d, hate: 0xff8fd0 };
 
 // cfg: { world, mode, area, field:{map,portals}, me: {name,title,tier,sub}, colorOf, auto, onAuto, onPortal, onExit, sfx }
 export function openArena(root, cfg) {
   const FIELD = !!cfg.field;
   const W = cfg.world;
-  const skBtn = (s, i) => `<button class="ar-b ar-sk" data-b="s${i}" title="${esc(s.name)}"><span class="ic">${icon(s.type)}</span><span class="nm">${esc(s.name)}</span><span class="cdv"></span><kbd>${i ? 'L' : 'K'}</kbd></button>`;
+  const skBtn = (s, i) => `<button class="ar-b ar-sk${SKILL_TYPES[s.type]?.unique ? ' unique' : ''}" data-b="s${i}" title="${esc(s.name)}"><span class="ic">${icon(s.type)}</span><span class="nm">${esc(s.name)}</span><span class="cdv"></span><kbd>${i ? 'L' : 'K'}</kbd></button>`;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const isTouch = matchMedia('(pointer: coarse)').matches;
   root.hidden = false; root.classList.toggle('field', FIELD);
@@ -550,7 +550,7 @@ export function openArena(root, cfg) {
       const u = W.units.find((x) => x.id === id);
       if (!u || !u.alive || (!u.wind && m.userData.t > 0.1)) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); TELE.delete(id); }
     }
-    syncProjs(dt); syncZones(now);
+    syncProjs(dt); syncZones(now); syncBeams(now);
     for (let i = FX.length - 1; i >= 0; i--) {
       const f = FX[i]; f.t += dt; const k = Math.min(1, f.t / f.life);
       f.update && f.update(f, k, dt);
@@ -600,6 +600,39 @@ export function openArena(root, cfg) {
       m.position.set(p.x, 1, p.z);
     }
     for (const [p, m] of PROJ) if (!seen.has(p)) { scene.remove(m); m.material.dispose(); m.children[0].material.dispose(); PROJ.delete(p); }
+  }
+  // 魂のハテ（封印級の固有スキル）：自分を軸に回る四方の光のレーザー
+  const BEAM = new Map();
+  const beamCore = keep(new THREE.BoxGeometry(1, 1, 1)), beamCap = keep(new THREE.SphereGeometry(1, 16, 10));
+  function syncBeams(now) {
+    const seen = new Set();
+    for (const b of W.beams) {
+      seen.add(b);
+      let g = BEAM.get(b);
+      if (!g) {
+        g = new THREE.Group();
+        const mats = [];
+        for (let i = 0; i < b.n; i++) {
+          const arm = new THREE.Group(); arm.rotation.y = (i * Math.PI * 2) / b.n;
+          const glowM = new THREE.MeshBasicMaterial({ color: 0xff8fd0, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false });
+          const coreM = new THREE.MeshBasicMaterial({ color: 0xfff6fd, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+          const glowB = new THREE.Mesh(beamCore, glowM); glowB.scale.set(b.w * 1.25, b.w * 0.9, b.len); glowB.position.z = b.len / 2;
+          const core = new THREE.Mesh(beamCore, coreM); core.scale.set(b.w * 0.38, b.w * 0.3, b.len); core.position.z = b.len / 2;
+          const tip = new THREE.Mesh(beamCap, glowM); tip.scale.setScalar(b.w * 0.7); tip.position.z = b.len;
+          arm.add(glowB, core, tip); g.add(arm); mats.push(glowM, coreM);
+        }
+        const halo = new THREE.Mesh(beamCap, new THREE.MeshBasicMaterial({ color: 0xffd6f0, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
+        halo.scale.setScalar(1.3); g.add(halo); mats.push(halo.material);
+        g.userData.mats = mats; scene.add(g); BEAM.set(b, g);
+        shake = Math.max(shake, 0.25);
+      }
+      const v = VIS.get(b.owner.id), ox = v ? v.root.position.x : b.owner.x, oz = v ? v.root.position.z : b.owner.z;
+      g.position.set(ox, 1.1, oz); g.rotation.y = b.ang;
+      const life = b.dur - b.t, fade = Math.min(1, life / 0.25, b.t / 0.4), flick = 0.85 + Math.sin(now / 35) * 0.15;
+      g.userData.mats.forEach((m, i) => { m.opacity = (i % 2 ? 0.95 : 0.35) * fade * flick; });
+      g.scale.set(1, 0.6 + 0.4 * fade, 1);
+    }
+    for (const [b, g] of BEAM) if (!seen.has(b)) { scene.remove(g); g.userData.mats.forEach((m) => m.dispose()); BEAM.delete(b); }
   }
   const ZONE = new Map();
   const zoneGeo = keep(new THREE.CircleGeometry(1, 36));

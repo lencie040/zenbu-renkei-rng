@@ -1,7 +1,7 @@
 // 連携：ほかのゲームの保存データを読んで、抽選に加える称号を決める
 // lencie040.github.io 上のゲームは同じドメインなので localStorage をそのまま読める。
 // claude.ai のアーティファクトは別ドメインなので「連携コード」で受け取る。
-import { TITLES, GAME } from './data.js?v=1.5.1';
+import { TITLES, GAME } from './data.js?v=1.6.0';
 import { fullMarks } from './achievements.js';
 
 const drumTitles = TITLES.filter(t => t.game === 'kasane' && t.stars);
@@ -36,7 +36,9 @@ export const SCANNERS = {
     add(t, Object.values(dan).includes('gold'), 'kt7');
     add(t, has(['zentoku']), 'kt5');
     for (const title of drumTitles) add(t, marks.highest >= title.stars, title.id);
-    return { found, t, ...marks, info: found ? `演奏 ${fmt(plays)}回・フルコンボ以上 ${fc}譜面・段位 ${Object.keys(dan).length}・戦記 ${fmt(n(senki.kills))}体` : '' };
+    // 全良以上の譜面ID（封印級の解放条件で、特定の曲を見るのに使う）
+    const zen = Object.keys(best).filter((uid) => ['zenryo', 'zentoku'].includes(best[uid]?.crown));
+    return { found, t, ...marks, zen, info: found ? `演奏 ${fmt(plays)}回・フルコンボ以上 ${fc}譜面・段位 ${Object.keys(dan).length}・戦記 ${fmt(n(senki.kills))}体` : '' };
   },
   zukan() {
     const g = J('oc_game');

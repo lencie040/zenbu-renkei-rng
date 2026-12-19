@@ -2,19 +2,20 @@
 import {
   USERS, RARITY, TITLES, TITLE, GAMES, GAME, AREAS, AREA, TREE, NODE, POTIONS, ROMAN,
   SKILL_TYPES, PASSIVES, SHAPES, titleStats, dupCoins, BASE_ROLL_TIME, skillParams,
-} from './data.js?v=1.5.1';
+} from './data.js?v=1.6.0';
 import { refreshLevels } from './achievements.js';
 import { journal } from './journal.js';
 import { medal } from './festival.js';
-import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.5.1';
-import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.5.1';
-import { FieldNet } from './field/net.js?v=1.5.1';
-import { MAPS, HUB, ARENA, portalPos, arrivePos } from './field/maps.js?v=1.5.1';
-import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS } from './yarikomi.js?v=1.5.1';
+import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.6.0';
+import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.6.0';
+import { FieldNet } from './field/net.js?v=1.6.0';
+import { MAPS, HUB, ARENA, portalPos, arrivePos } from './field/maps.js?v=1.6.0';
+import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS } from './yarikomi.js?v=1.6.0';
 
-import { crest, scatter, initArt, icon } from './astral.js?v=1.5.1';
+import { crest, scatter, initArt, icon } from './astral.js?v=1.6.0';
+import { sealCanvas } from './seal.js?v=1.6.0';
 initArt();
-const VERSION = '1.5.1';
+const VERSION = '1.6.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -22,7 +23,7 @@ const fmt = (n) => Math.floor(n || 0).toLocaleString('ja-JP');
 const odds = (n) => '1 / ' + fmt(n);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
-const colorOf = (tier) => (tier >= 7 ? '#fff1b8' : tier >= 6 ? '#e9e2ff' : RARITY[tier].color);
+const colorOf = (tier) => (tier >= 8 ? '#ff3155' : tier >= 7 ? '#fff1b8' : tier >= 6 ? '#e9e2ff' : RARITY[tier].color);
 const USER_COLOR = { Lencie: '#ffcb3d', Goyo_Ota: '#52b0ff', tamakomugi: '#ff8fc0', guest: '#9aa3c7' };
 const dispName = (u) => (u === 'guest' ? 'ゲスト' : u);
 
@@ -34,7 +35,7 @@ function freshSave() {
   return {
     v: 1, coins: 0, rolls: 0, inv: {}, first: {}, equip: [null, null], tree: { root: true },
     potions: {}, buffs: [], area: 'grass', pve: {}, pvp: { w: 0, l: 0 }, ghost: {}, linked: {}, codes: {},
-    recent: [], best: null, map: 'hub', kills: {}, medals: 0, ach: {}, daily: null, dailyDays: 0, earned: 0, settings: { sound: true, cutMin: 1000, auto: false, autoEquip: true, autoBattle: false, multi: true, hideRoll: false }, created: Date.now(),
+    recent: [], best: null, map: 'hub', kills: {}, sealPending: [], medals: 0, ach: {}, daily: null, dailyDays: 0, earned: 0, settings: { sound: true, cutMin: 1000, auto: false, autoEquip: true, autoBattle: false, multi: true, hideRoll: false }, created: Date.now(),
   };
 }
 function loadSave(u) {
@@ -87,7 +88,7 @@ function rollTime() {
   for (const id of ['q3', 'q2', 'q1']) if (has(id)) { t = NODE[id].fx.rollTime; break; }
   return t / (buffVal('speed') || 1);
 }
-function equipped() { return [SV.equip[0], has('sub') ? SV.equip[1] : null].map((id) => TITLE[id]).filter(Boolean); }
+function equipped() { return [SV.equip[0], has('sub') && !TITLE[SV.equip[1]]?.sealed ? SV.equip[1] : null].map((id) => TITLE[id]).filter(Boolean); }
 function coinMult() {
   const eq = equipped().reduce((s, t) => s + (t.passive && t.passive.type === 'coin' ? t.passive.v / 100 : 0), 0);
   return (1 + treeSum('coin') + eq) * (buffVal('coin') || 1);
@@ -101,7 +102,7 @@ function pool(area = SV.area) {
 }
 function potionTierMax() { return has('p3') ? 3 : has('p2') ? 2 : has('p1') ? 1 : 0; }
 function myFighter() {
-  const ids = [SV.equip[0] || 'b01', has('sub') ? SV.equip[1] : null].filter(Boolean);
+  const ids = [SV.equip[0] || 'b01', has('sub') && !TITLE[SV.equip[1]]?.sealed ? SV.equip[1] : null].filter(Boolean);
   const m = starOf(SV.inv[ids[0]]) * STAR_BONUS; // メイン称号の熟練度★
   return playerFighter(dispName(USER), ids, { hp: treeSum('hp') + m, atk: treeSum('atk') + m, def: treeSum('def') + m });
 }
@@ -139,6 +140,15 @@ const sfx = (() => {
     win: () => [0, 4, 7, 12, 16].forEach((n, i) => tone(hz(72 + n), 0.3, 'triangle', 0.07, i * 0.1)),
     lose: () => [7, 4, 0, -5].forEach((n, i) => tone(hz(64 + n), 0.35, 'triangle', 0.06, i * 0.14)),
     potion: () => [0, 5, 9, 14].forEach((n, i) => tone(hz(79 + n), 0.18, 'sine', 0.06, i * 0.05)),
+    // 封印級：低いうなり → 封印の脈動 → ひびの音 → 解放の和音
+    seal: () => {
+      tone(hz(31), 2.2, 'sawtooth', 0.035, 0); tone(hz(38), 2.2, 'sawtooth', 0.025, 0.1);
+      tone(hz(33), 0.5, 'sine', 0.22, 0.32);
+      [0.9, 1.35, 1.7, 1.95].forEach((w, i) => tone(hz(36 + i), 0.3, 'sine', 0.16, w));
+      [1.65, 1.8, 1.92, 2.05].forEach((w, i) => tone(hz(96 + i * 3), 0.08, 'square', 0.03, w));
+      [0, 4, 7, 11, 14, 16, 19, 23, 24].forEach((n, i) => { tone(hz(72 + n), 1.1, 'sine', 0.06, 2.35 + i * 0.07); tone(hz(60 + n), 1.0, 'triangle', 0.04, 2.35 + i * 0.07); });
+      tone(hz(48), 2.4, 'sine', 0.13, 2.3); tone(hz(96), 2.6, 'sine', 0.04, 2.9);
+    },
   };
 })();
 
@@ -153,7 +163,7 @@ function toast(html, color) {
   setTimeout(() => d.remove(), 4200);
 }
 const modal = $('#modal');
-function openModal(html) { $('#modalBody').innerHTML = html; if (!modal.open) modal.showModal(); }
+function openModal(html, cls = '') { $('#modalBody').innerHTML = html; modal.className = cls; if (!modal.open) modal.showModal(); }
 function closeModal() { if (modal.open) modal.close(); }
 modal.addEventListener('click', (e) => { if (e.target === modal && !PAUSED) closeModal(); });
 modal.addEventListener('cancel', (e) => { if (PAUSED) e.preventDefault(); });
@@ -209,6 +219,7 @@ function start(user) {
   handleHashLink();
   loadAvatar(); applyHide(); updateHeader(); renderRoll(); show('roll');
   enterMap(SV.map || HUB);
+  setTimeout(playPendingSeal, 1500); // 前回、裏で出た封印級の演出
   clearInterval(buffTimer); buffTimer = setInterval(tickBuffs, 1000);
   if (has('auto') && SV.settings.auto) { autoOn = true; setTimeout(() => { if (autoOn) doRoll(); }, 900); }
   updateAutoBtn();
@@ -239,6 +250,12 @@ function rescan(quiet, refreshed = false) {
       if (!list.includes(id)) { list.push(id); added.push(id); }
     }
   }
+  // 封印級：条件をいくつ満たしたかで解放（一度解放したら消えない）
+  for (const t of TITLES) {
+    if (!t.seal || !canHave(t)) continue;
+    const list = SV.linked[t.game] || (SV.linked[t.game] = []);
+    if (!list.includes(t.id) && sealMet(t).filter(Boolean).length >= t.seal.need) { list.push(t.id); added.push(t.id); sealToast(t); }
+  }
   if (added.length) {
     save();
     const games = [...new Set(added.map((id) => GAME[TITLE[id].game].name))];
@@ -247,6 +264,17 @@ function rescan(quiet, refreshed = false) {
   if (currentTab === 'link' && (added.length || !quiet || JSON.stringify(previous)!==JSON.stringify(LINKSCAN))) renderLink();
   if (currentTab === 'titles' && added.length) renderTitles();
   return added;
+}
+function sealListHTML(t) {
+  const met = sealMet(t), n = met.filter(Boolean).length;
+  return `<div class="skill-box seal-cond"><b>解放条件（${t.seal.need}つ以上）　${n}/${t.seal.need}</b>${t.seal.of.map((c, i) => `<small class="${met[i] ? 'ok' : ''}">${met[i] ? '✔' : '・'} ${esc(c.label)}</small>`).join('')}</div>`;
+}
+function sealMet(t) {
+  const zen = new Set(LINKSCAN?.kasane?.zen || []);
+  return t.seal.of.map((c) => (c.title ? !!SV.inv[c.title] : c.chart ? zen.has(c.chart) : false));
+}
+function sealToast(t) {
+  toast(`<span class="seal-ink">封</span> 封印級の称号 <b class="t${t.tier}">「${esc(t.name)}」</b> の封印が解けかけている…<br>抽選に追加されました（${odds(t.n)}）`, '#ff3155');
 }
 function importLinkCode(code) {
   let r;
@@ -275,7 +303,7 @@ function handleHashLink() {
   history.replaceState(null, '', location.pathname + location.search);
 }
 addEventListener('hashchange', () => { if (SV) handleHashLink(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && SV) rescan(true); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && SV) { rescan(true); setTimeout(playPendingSeal, 500); } });
 addEventListener('focus', () => { if (SV) rescan(true); });
 
 // ================= ヘッダー =================
@@ -381,6 +409,7 @@ function spin(dur, luck) {
 }
 async function doRoll() {
   if (PAUSED) { pauseTab(); return; }
+  if (cutBusy && autoOn && !rolling) { clearTimeout(autoTimer); autoTimer = setTimeout(doRoll, 600); return; } // 演出が終わったらオートを続ける
   if (rolling || cutBusy || !SV) return;
   rolling = true; updateRollBtn();
   const rollNo = SV.rolls + 1, luck = luckFor(rollNo);
@@ -407,25 +436,75 @@ async function doRoll() {
   const roller = $('#roller'), name = $('#rollName');
   roller.classList.remove('spinning'); void roller.offsetWidth; roller.classList.add('revealed', 'pop');
   roller.style.setProperty('--rc', colorOf(res.tier));
+  roller.classList.toggle('sealed', !!res.sealed);
   clearTimeout(fadeT); fadeT = setTimeout(() => roller.classList.add('faded'), 2600);
   if (!document.body.classList.contains('hide-roll') && res.tier >= 2) scatter(roller, res.tier);
   name.textContent = res.name; name.className = 'roll-name t' + res.tier;
   $('#rollMeta').innerHTML = `${isNew ? '<span class="new">NEW</span>' : ''}${odds(res.n)}・${RARITY[res.tier].name}${coins ? `　<span class="coin">+${fmt(coins)} 🪙</span>` : ''}${luck >= 2 * treeLuck() && has('lucky10') && rollNo % 10 === 0 ? '　🔟ラッキー' : ''}`;
-  const cinematic = !cutBusy && res.n >= SV.settings.cutMin && !document.hidden && !modal.open;
+  // 封印級：必ず固有の演出を出す。裏で出たとき（や別の演出中）は、戻ったときに出す
+  if (res.sealed) { SV.sealPending.push({ id: res.id, nw: isNew }); toast(`<span class="seal-ink">封</span> <b class="t8">${esc(res.name)}</b>（${odds(res.n)}）`, '#ff3155'); }
+  const cinematic = !res.sealed && !cutBusy && res.n >= SV.settings.cutMin && !document.hidden && !modal.open;
   if (!cinematic && !cutBusy) sfx.reveal(res.tier);
   save(); updateHeader(); renderRecent();
   if (equippedNow) { renderRoll(); if (SV.recent.length > 1) toast(`<b class="t${res.tier}">「${esc(res.name)}」</b>を装備しました`, colorOf(res.tier)); }
   if (currentTab !== 'roll' && res.tier >= 2) toast(`🎲 <b class="t${res.tier}">${esc(res.name)}</b>（${odds(res.n)}）${isNew ? ' NEW!' : ''}`, colorOf(res.tier));
   if (currentTab === 'titles') renderTitles();
   if (currentTab === 'link' && isNew && res.game) renderLink();
+  if (isNew && TITLES.some((t) => t.seal?.of.some((c) => c.title === res.id))) rescan(true);
   if (cinematic) await cutscene(res, isNew);
   rolling = false; updateRollBtn();
+  if (res.sealed) await playPendingSeal();
   if (autoOn) autoTimer = setTimeout(doRoll, 220); // 裏でも表と同じ間隔（裏だけ速くならないように）
+}
+// 裏で出た封印級の演出を、表に戻ったとき（次に開いたときも）に出す
+let sealPlaying = false;
+async function playPendingSeal() {
+  if (sealPlaying || !SV || PAUSED || document.hidden || cutBusy || !SV.sealPending?.length) return;
+  sealPlaying = true;
+  try {
+    while (SV && !document.hidden && !PAUSED && SV.sealPending.length) {
+      if (cutBusy) { await sleep(300); continue; }
+      const p = SV.sealPending.shift(); save();
+      if (!TITLE[p.id]) continue;
+      if (modal.open && !PAUSED) closeModal();
+      await cutscene(TITLE[p.id], p.nw);
+    }
+  } finally { sealPlaying = false; }
+  if (autoOn && !rolling) { clearTimeout(autoTimer); autoTimer = setTimeout(doRoll, 220); }
+}
+function sealedScene(t, isNew, preview) {
+  const tiles = Array.from({ length: 26 }, (_, i) => {
+    const a = (i / 26) * Math.PI * 2 + Math.random() * 0.2, r0 = 23 + Math.random() * 4, r = 60 + Math.random() * 50, w = 1.6 + Math.random() * 2.2, k = Math.floor(Math.random() * 3);
+    return `<i class="sc-tile" style="--x0:${(Math.cos(a) * r0).toFixed(1)}vmin;--y0:${(Math.sin(a) * r0).toFixed(1)}vmin;--x:${(Math.cos(a) * r).toFixed(1)}vmax;--y:${(Math.sin(a) * r).toFixed(1)}vmax;--r:${Math.round(Math.random() * 720 - 360)}deg;--w:${(k === 0 ? w * 1.8 : w).toFixed(1)}vmin;--h:${(k === 1 ? w * 1.8 : w).toFixed(1)}vmin"></i>`;
+  }).join('');
+  const art = t.id === 'sx1'
+    ? `<div class="sc-art sc-art-sx1"><div class="halo"></div><div class="beams">${[0, 1, 2, 3].map((k) => `<i style="--k:${k}"></i>`).join('')}</div>${Array.from({ length: 14 }, () => `<i class="feather" style="--fx:${(Math.random() * 90 - 45).toFixed(1)}vw;--fy:${(Math.random() * 20 - 10).toFixed(1)}vh;--fd:${(5 + Math.random() * 5).toFixed(1)}s;--fl:-${(Math.random() * 8).toFixed(1)}s"></i>`).join('')}</div>`
+    : '<div class="sc-art"></div>';
+  return `<div class="sc-dark"></div><div class="sc-specks"></div>${art}
+    <div class="sc-warn">封 印 解 放</div>
+    <div class="sc-gate">${sealCanvas('big')}</div>
+    <div class="sc-kanji">封</div>
+    <svg class="sc-crack" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 4 46 20 53 31 44 45 52 55 47 70 55 84 50 96"/><path d="M44 45 30 40 22 47 10 44"/><path d="M52 55 66 58 74 52 90 57"/><path d="M53 31 64 24 70 13"/><path d="M47 70 36 76 30 90"/></svg>
+    <div class="sc-flash"></div>${tiles}
+    <div class="sc-reveal"><div class="sc-odds">${odds(t.n)}</div><div class="sc-namewrap">${sealCanvas()}<div class="sc-name t8">${esc(t.name)}</div></div>
+      <div class="sc-rar">${RARITY[t.tier].name}${isNew ? '　NEW' : ''}</div><div class="sc-skill">固有スキル「${esc(t.skill.name)}」・再使用 ${t.skill.cd}秒</div></div>
+    ${preview ? '<span class="cs-demo">演出プレビュー</span>' : ''}<span class="cs-skip">タップでスキップ</span>`;
 }
 function cutscene(t, isNew, preview = false) {
   return new Promise((resolve) => {
     cutBusy = true;
     const el = $('#cutscene');
+    if (t.sealed) {
+      el.className = 'sealed'; el.dataset.tier = t.tier; el.dataset.art = t.id; el.style.setProperty('--cc', '#ff3155');
+      el.innerHTML = sealedScene(t, isNew, preview);
+      el.hidden = false; el.style.pointerEvents = 'auto';
+      sfx.seal();
+      const done = () => { if (!cutBusy) return; clearTimeout(timer); el.hidden = true; el.replaceChildren(); el.className = ''; cutBusy = false; cutSkip = null; resolve(); };
+      const timer = setTimeout(done, 8000);
+      setTimeout(() => { if (cutBusy) cutSkip = done; }, 1500);
+      el.onclick = () => cutSkip && cutSkip();
+      return;
+    }
     el.style.setProperty('--cc', t.accent || colorOf(t.tier));
     el.className = t.n >= 100000 ? 'big' : '';
     el.dataset.tier=t.tier;
@@ -486,7 +565,8 @@ function renderTitles() {
     let src = '';
     if (t.game) src = (!canHave(t) ? `🔒 ${t.only.join('・')}専用・` : L.has(t.id) ? '🔗 ' : '⛓ 未連携・') + esc(GAME[t.game].name);
     else if (t.area) src = '📍 ' + esc(AREA[t.area].name);
-    return `<button class="tcard ${own ? '' : 'locked'} ${titleFilter==='debut'?'debut-card':''}" data-t="${t.id}" style="--tc:${t.accent || colorOf(t.tier)}">
+    return `<button class="tcard ${own ? '' : 'locked'} ${t.sealed ? 'sealed' : ''} ${titleFilter==='debut'?'debut-card':''}" data-t="${t.id}" style="--tc:${t.accent || colorOf(t.tier)}">
+      ${t.sealed && own ? sealCanvas() : ''}
       ${titleFilter==='debut'?medal(t):''}
       ${titleFilter==='debut'&&t.stars?`<span class="card-star">★${t.stars}</span>`:''}
       ${own && titleFilter!=='debut' ? '<span class="insignia">'+icon(t.skill.type)+'</span>' : ''}
@@ -502,7 +582,7 @@ $('#titleGrid').addEventListener('click', (e) => { const b = e.target.closest('[
 
 function skillHTML(sk, from) {
   const T = SKILL_TYPES[sk.type];
-  return `<div class="skill-box"><b>「${esc(sk.name)}」 <small>${T.label}・再使用 ${sk.cd}秒${from ? '・' + esc(from) : ''}</small></b><small>${T.desc(sk.p)}</small></div>`;
+  return `<div class="skill-box${T.unique ? ' unique' : ''}"><b>「${esc(sk.name)}」 <small>${T.label}・再使用 ${sk.cd}秒${from ? '・' + esc(from) : ''}</small></b><small>${T.desc(sk.p)}</small></div>`;
 }
 function openTitle(id) {
   const t = TITLE[id], own = SV.inv[id] || 0, s = titleStats(t);
@@ -519,21 +599,25 @@ function openTitle(id) {
     <div class="stat-row"><div class="stat"><small>HP</small><b>${fmt(s.hp)}</b></div><div class="stat"><small>攻撃</small><b>${fmt(s.atk)}</b></div><div class="stat"><small>防御</small><b>${fmt(s.def)}</b></div><div class="stat"><small>素早さ</small><b>${fmt(s.spd)}</b></div></div>
     ${skillHTML(t.skill)}
     ${t.passive ? `<div class="skill-box"><b>パッシブ</b><small>${PASSIVES[t.passive.type](t.passive.v)}</small></div>` : ''}
-    <p class="note">${esc(where)}</p>
+    <p class="note">${esc(t.seal ? where.replace(t.cond, '') : where)}</p>
+    ${t.seal ? sealListHTML(t) : ''}
+    ${t.sealed ? '<p class="note seal-note">封印級の称号はサブに装備できません。固有スキルはこの称号だけの能力です。</p>' : ''}
     ${t.accent&&canHave(t)?'<button data-demo class="btn small demo-btn">▷ 演出を見る</button>':''}
     ${own ? `<div class="skill-box"><b>熟練度 <span class="mstar">${stars(starOf(own))}</span></b><small>メインに装備すると HP・攻撃・防御 +${Math.round(starOf(own) * STAR_BONUS * 100)}%（★1つにつき +${STAR_BONUS * 100}%）${nextStarAt(own) ? `。次の★まで あと${fmt(nextStarAt(own) - own)}枚` : '。最大です'}</small></div>` : ''}
     <p class="note">所持数 ${fmt(own)}${SV.first[id] ? `・初入手 ${new Date(SV.first[id]).toLocaleDateString('ja-JP')}` : ''}</p>
+    ${t.sealed ? sealCanvas() : ''}
     <div class="m-actions">
       ${own ? `<button class="btn primary" data-eq="0" ${SV.equip[0] === id ? 'disabled' : ''}>メインに装備</button>` : ''}
-      ${own && has('sub') ? `<button class="btn" data-eq="1" ${SV.equip[1] === id || SV.equip[0] === id ? 'disabled' : ''}>サブに装備</button>` : ''}
+      ${own && has('sub') ? `<button class="btn" data-eq="1" ${SV.equip[1] === id || SV.equip[0] === id || t.sealed ? 'disabled' : ''}>${t.sealed ? 'サブには付けられない' : 'サブに装備'}</button>` : ''}
       <button class="btn" data-close>閉じる</button>
-    </div>`);
+    </div>`, t.sealed ? 'sealed' : '');
   $('#modalBody').onclick = (e) => {
     if (e.target.closest('[data-close]')) return closeModal();
     if (e.target.closest('[data-demo]')) { closeModal(); previewTitle(t); return; }
     const b = e.target.closest('[data-eq]'); if (!b) return;
     const slot = +b.dataset.eq;
-    if (slot === 0 && SV.equip[1] === id) SV.equip[1] = SV.equip[0];
+    if (slot === 1 && t.sealed) return;
+    if (slot === 0 && SV.equip[1] === id) SV.equip[1] = TITLE[SV.equip[0]]?.sealed ? null : SV.equip[0];
     SV.equip[slot] = id; save(); closeModal(); renderTitles(); renderRoll();
     toast(`<b class="t${t.tier}">「${esc(t.name)}」</b>を${slot ? 'サブ' : 'メイン'}に装備しました`, colorOf(t.tier));
   };
@@ -1262,7 +1346,7 @@ async function setAvatar(file) {
 
 // ================= はじめ =================
 // 手元での確認用（公開サイトでは無効）
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__zrngDev = { enterMap, get FW() { return FW; }, get SV() { return SV; }, show };
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__zrngDev = { enterMap, get FW() { return FW; }, get SV() { return SV; }, show, rescan, refreshMe, playPendingSeal, openTitle, renderTitles, doRoll };
 (function boot() {
   let sess = null;
   try { sess = localStorage.getItem(SESSION_KEY); } catch { /* */ }
