@@ -1,6 +1,6 @@
 // 立体モデルとステージ。テクスチャは開戦時に一度だけ作り、同じ形の背景物は一括で描画する。
 import * as T from '../../vendor/three.module.min.js';
-import { ARENA_R } from './sim.js?v=1.5.0';
+import { ARENA_R } from './sim.js?v=1.5.1';
 
 const TAU = Math.PI*2;
 const palettes = {
@@ -293,7 +293,7 @@ function createField(scene,F,keep,reduced){
   const top=new T.Mesh(keep(new T.ShapeGeometry(shape,24)),keep(new T.MeshLambertMaterial({map:tex})));
   top.rotation.x=-Math.PI/2;scene.add(top);
   const cliff=new T.Mesh(keep(new T.ExtrudeGeometry(shape,{depth:5,bevelEnabled:true,bevelSize:.8,bevelThickness:.8,bevelSegments:2,curveSegments:24})),keep(new T.MeshLambertMaterial({color:deep,flatShading:true})));
-  cliff.rotation.x=Math.PI/2;cliff.position.y=-.06;scene.add(cliff);
+  cliff.rotation.x=Math.PI/2;cliff.position.y=-.86;scene.add(cliff); // 面取りの厚み(.8)ぶん下げて、上面を地面のすぐ下にする
   const under=new T.Mesh(keep(new T.ConeGeometry(Math.min(w,d)*1.05,Math.min(w,d)*1.1,9)),keep(new T.MeshLambertMaterial({color:deep,flatShading:true})));
   under.rotation.x=Math.PI;under.position.y=-5.5-Math.min(w,d)*.55;under.scale.set(w/Math.min(w,d),1,d/Math.min(w,d));scene.add(under);
   scene.fog=new T.Fog(haze,38,95);scene.background=new T.Color(haze);
