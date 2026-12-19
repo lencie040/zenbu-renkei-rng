@@ -365,9 +365,9 @@ function pick(luck) {
   }
   return P[P.length - 1];
 }
-function spin(dur) {
-  // 回転中に出すのは下位（レア以下）だけ。上位称号がちらっと見えないように。
-  const roller = $('#roller'), name = $('#rollName'), all = pool(), low = all.filter(t => t.tier <= 2), P = low.length ? low : all;
+function spin(dur, luck) {
+  // 回転中の表示も本番と同じ抽選。上位称号が見えるのは、実際にその確率を引いた時だけ。
+  const roller = $('#roller'), name = $('#rollName');
   roller.style.setProperty('--duration', dur + 'ms');
   roller.classList.remove('revealed', 'pop'); roller.classList.add('spinning');
   $('#rollMeta').textContent = 'ロール中…';
@@ -380,7 +380,7 @@ function spin(dur) {
     const step = () => {
       const k = (performance.now() - t0) / dur;
       if (k >= 1) { resolve(); return; }
-      const t = P[Math.floor(Math.random() * P.length)];
+      const t = pick(luck);
       name.textContent = t.name; name.className = 'roll-name t' + t.tier;
       roller.style.setProperty('--rc', colorOf(t.tier));
       if (k < 0.85 && !BT) sfx.tick();
@@ -395,7 +395,7 @@ async function doRoll() {
   rolling = true; updateRollBtn();
   const rollNo = SV.rolls + 1, luck = luckFor(rollNo);
   const res = pick(luck);
-  await spin(rollTime() * 1000);
+  await spin(rollTime() * 1000, luck);
   if (!SV) { rolling = false; return; }
   SV.rolls = rollNo;
   const isNew = !SV.inv[res.id];
