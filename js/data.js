@@ -437,6 +437,23 @@ const RAW = [
   ['z14', '全界を見届ける者', 12000000, 'bal', 'pierce', '見届けの眼', { area: 'apex', pas: ['crit', 14] }],
   ['m11', '夢の続き', 400, 'bal', 'heal', 'もう一度眠る', { area: 'dream' }],
   ['m12', '目覚まし時計の敵', 600000, 'atk', 'execute', 'スヌーズ', { area: 'dream', pas: ['atk', 12], d: 'あと5分を、何度でも勝ち取る。' }],
+  // ===== 期間限定イベントの称号（期間中だけ、どのエリアでも出る） =====
+  ['x01', 'サンタの見習い', 30, 'bal', 'heal', 'プレゼント配り', { event: 'xmas', d: '今年はじめて、ソリに乗せてもらえた。' }],
+  ['x02', 'トナカイの赤い鼻', 300, 'spd', 'pierce', '赤い光', { event: 'xmas', d: '霧の夜ほど、よく光る。' }],
+  ['x03', '雪だるま職人', 2000, 'tank', 'guard', '雪玉の壁', { event: 'xmas' }],
+  ['x04', 'ツリーのてっぺんの星', 15000, 'bal', 'multi', '星の飾り', { event: 'xmas', pas: ['coin', 6] }],
+  ['x05', '聖夜の鐘', 120000, 'bal', 'stun', 'ジングルベル', { event: 'xmas', pas: ['regen', 5] }],
+  ['x06', '真夜中のサンタクロース', 1500000, 'spd', 'gamble', '煙突の向こう', { event: 'xmas', pas: ['coin', 15], d: '寝ている間に、そっと来る。' }],
+  ['x07', '雪の結晶の王', 9000000, 'tank', 'weaken', '六花の呪い', { event: 'xmas', pas: ['def', 22] }],
+  ['x08', '聖夜の奇跡', 50000000, 'bal', 'heal', '聖夜の奇跡', { event: 'xmas', pas: ['regen', 8], d: '一年に一度だけ、本当に起きる。' }],
+  ['y01', 'お年玉', 20, 'bal', 'gamble', 'ぽち袋', { event: 'newyear', pas: ['coin', 3] }],
+  ['y02', '初日の出', 250, 'atk', 'pierce', 'ご来光', { event: 'newyear', d: '寒いけど、見に来てよかった。' }],
+  ['y03', 'おみくじ大吉', 1800, 'bal', 'gamble', '大吉', { event: 'newyear', pas: ['coin', 5] }],
+  ['y04', '鏡餅', 12000, 'tank', 'guard', '二段重ね', { event: 'newyear', pas: ['def', 8] }],
+  ['y05', '獅子舞', 100000, 'atk', 'rage', '獅子の舞', { event: 'newyear', pas: ['atk', 8], d: '頭をかまれると、一年元気でいられる。' }],
+  ['y06', '門松の守り', 800000, 'tank', 'counter', '竹の守り', { event: 'newyear', pas: ['def', 14] }],
+  ['y07', '初夢の一富士', 6000000, 'bal', 'pierce', '一富士二鷹三茄子', { event: 'newyear', pas: ['crit', 14] }],
+  ['y08', '新春の年神', 40000000, 'bal', 'drain', '年神の恵み', { event: 'newyear', pas: ['regen', 7], d: '新しい年を連れてくる神さま。' }],
   // 連携（ローカルのゲーム）
   ['kt15', '擦り切れた撥', 100000, 'bal', 'multi', '連打', { game: 'kasane', cond: '500回演奏する' }],
   ['kt16', 'つなぎの名手', 900000, 'spd', 'multi', 'つなぐ一打', { game: 'kasane', pas: ['crit', 8], cond: 'フルコンボ以上を50譜面' }],
@@ -478,7 +495,7 @@ export const TITLES = RAW.map(([id, name, n, shape, skill, skillName, x = {}]) =
   return {
     id, name, n, shape, tier,
     skill: { type: skill, name: skillName, cd: SKILL_TYPES[skill].cd, p: skillParams(skill, tier) },
-    area: x.area || null, game: x.game || null, cond: x.stars ? `★${x.stars}以上の譜面で全良以上` : x.seal ? `次のうち${x.seal.need}つ以上：` + x.seal.of.map((c) => c.label).join('／') : x.cond || '', only: x.only || null,
+    area: x.area || null, game: x.game || null, event: x.event || null, cond: x.stars ? `★${x.stars}以上の譜面で全良以上` : x.seal ? `次のうち${x.seal.need}つ以上：` + x.seal.of.map((c) => c.label).join('／') : x.cond || '', only: x.only || null,
     stars: x.stars || 0, accent: x.accent || null, seal: x.seal || null, sealed: tier >= SEALED_TIER,
     passive: x.pas ? { type: x.pas[0], v: x.pas[1] } : null, desc: x.d || '',
   };
@@ -497,6 +514,20 @@ export function titleStats(t) {
     def: Math.round(12 * m * s.def), spd: Math.round((10 + 4 * p) * s.spd),
   };
 }
+
+// ---------- 期間限定イベント ----------
+// from・to は [月, 日]（その日も含む）。期間中は、どのエリアでもイベントの称号が出て、Luck +20%
+export const EVENTS = [
+  { id: 'xmas', name: '聖夜祭', icon: '🎄', color: '#ff7a7a', from: [12, 18], to: [12, 26] },
+  { id: 'newyear', name: '新春祭', icon: '🎍', color: '#ffcb3d', from: [1, 1], to: [1, 7] },
+];
+export const EVENT = Object.fromEntries(EVENTS.map((e) => [e.id, e]));
+export const EVENT_LUCK = 0.2;
+export function eventOn(e, d = new Date()) {
+  const k = (d.getMonth() + 1) * 100 + d.getDate();
+  return k >= e.from[0] * 100 + e.from[1] && k <= e.to[0] * 100 + e.to[1];
+}
+export const eventSpan = (e) => `${e.from[0]}/${e.from[1]}〜${e.to[0]}/${e.to[1]}`;
 
 // ---------- 連携ゲーム ----------
 // kind: local = 同じドメインの保存データを直接読む / code = 連携コードで受け取る

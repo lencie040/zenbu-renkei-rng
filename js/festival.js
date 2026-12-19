@@ -1,4 +1,4 @@
-import { icon } from './astral.js?v=1.15.0';
+import { icon } from './astral.js?v=1.16.0';
 
 let serial = 0;
 const star = 'M0 -20 5 -6 20 0 5 6 0 20 -5 6 -20 0 -5 -6Z';

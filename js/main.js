@@ -1,22 +1,22 @@
 // 全部連携RNG — 本体
 import {
   USERS, RARITY, TITLES, TITLE, GAMES, GAME, AREAS, AREA, TREE, NODE, POTIONS, ROMAN,
-  SKILL_TYPES, PASSIVES, SHAPES, titleStats, dupCoins, BASE_ROLL_TIME, skillParams,
-} from './data.js?v=1.15.0';
+  SKILL_TYPES, PASSIVES, SHAPES, titleStats, dupCoins, BASE_ROLL_TIME, skillParams, EVENTS, EVENT, EVENT_LUCK, eventOn, eventSpan,
+} from './data.js?v=1.16.0';
 import { refreshLevels } from './achievements.js';
 import { journal } from './journal.js';
 import { medal } from './festival.js';
-import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.15.0';
-import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.15.0';
-import { FieldNet } from './field/net.js?v=1.15.0';
-import { MAPS, HUB, ARENA, TOWER, portalPos, arrivePos } from './field/maps.js?v=1.15.0';
+import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.16.0';
+import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.16.0';
+import { FieldNet } from './field/net.js?v=1.16.0';
+import { MAPS, HUB, ARENA, TOWER, portalPos, arrivePos } from './field/maps.js?v=1.16.0';
 import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS,
-  weekOf, weeklyFor, weeklyOf, WEEKLY_BONUS, WEEKLY_POTION, LOGIN, BEASTS, BEAST_AT, BOSS_AT, BEAST_RANK, BEAST_COIN, BEAST_STAT, BEAST_MAX, beastStar, beastStars, beastPrize, DAY_BONUS, dayBonus, GOLD_RATE, GOLD_PREFIX } from './yarikomi.js?v=1.15.0';
+  weekOf, weeklyFor, weeklyOf, WEEKLY_BONUS, WEEKLY_POTION, LOGIN, BEASTS, BEAST_AT, BOSS_AT, BEAST_RANK, BEAST_COIN, BEAST_STAT, BEAST_MAX, beastStar, beastStars, beastPrize, DAY_BONUS, dayBonus, GOLD_RATE, GOLD_PREFIX } from './yarikomi.js?v=1.16.0';
 
-import { crest, scatter, initArt, icon } from './astral.js?v=1.15.0';
-import { sealCanvas } from './seal.js?v=1.15.0';
+import { crest, scatter, initArt, icon } from './astral.js?v=1.16.0';
+import { sealCanvas } from './seal.js?v=1.16.0';
 initArt();
-const VERSION = '1.15.0';
+const VERSION = '1.16.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -90,7 +90,9 @@ const medalL = () => Math.min(MEDAL_CAP + treeSum('medalCap'), SV.medals || 0) *
 const SMAX = () => (has('star6') ? 7 : 5); // 熟練度★の上限
 const beastMul = () => 1 + treeSum('beastMul');
 const dayB = (k) => dayBonus()[k] || 0; // 日替わりボーナス
-function luckBase() { return treeLuck() + medalL() + buffVal('luck') + autoLuck() + pityLuck() + dayB('luck'); }
+const nowEvent = () => EVENTS.find((e) => eventOn(e)); // 開催中のイベント
+const evLuck = () => (nowEvent() ? EVENT_LUCK : 0);
+function luckBase() { return treeLuck() + medalL() + buffVal('luck') + autoLuck() + pityLuck() + dayB('luck') + evLuck(); }
 // その回だけ Luck を掛け算するもの（[表示, 倍率]）
 function luckMults(rollNo) {
   const m = [];
@@ -126,7 +128,7 @@ const gameLinked = (gid) => !!(LINKSCAN[gid]?.found || SV.codes?.[gid] || SV.lin
 const canHave = (t) => !t.only || t.only.includes(USER);
 function pool(area = SV.area) {
   const L = linkedSet();
-  return TITLES.filter((t) => canHave(t) && (t.game ? L.has(t.id) : t.area ? t.area === area : true)).sort((a, b) => b.n - a.n);
+  return TITLES.filter((t) => canHave(t) && (t.event ? eventOn(EVENT[t.event]) : t.game ? L.has(t.id) : t.area ? t.area === area : true)).sort((a, b) => b.n - a.n);
 }
 function potionTierMax() { return has('p3') ? 3 : has('p2') ? 2 : has('p1') ? 1 : 0; }
 function myFighter() {
@@ -251,6 +253,7 @@ function start(user) {
   loadAvatar(); applyHide(); updateHeader(); renderRoll(); show('roll');
   enterMap(SV.map || HUB);
   loginBonus();
+  { const ev = nowEvent(); if (ev) setTimeout(() => toast(`${ev.icon} 期間限定イベント「${ev.name}」開催中！（${eventSpan(ev)}）限定の称号がどのエリアでも出ます`, ev.color), 4000); }
   setTimeout(playPendingSeal, 1500); // 前回、裏で出た封印級の演出
   clearInterval(buffTimer); buffTimer = setInterval(tickBuffs, 1000);
   if (has('auto') && SV.settings.auto) { autoOn = true; setTimeout(() => { if (autoOn) doRoll(); }, 900); }
@@ -352,7 +355,7 @@ function updateHeader() {
   $('#hLuck').textContent = Math.round(luck * 100) + '%';
   $('.chip.luck').classList.toggle('boosted', luck > treeLuck() + medalL() + 1e-9);
   const P100 = (v) => Math.round(v * 100) + '%';
-  $('.chip.luck').title = `Luck（ツリー ${P100(treeLuck())}${SV.medals ? ` ＋勲章 ${P100(medalL())}` : ''}${buffVal('luck') ? ` ＋ポーション ${P100(buffVal('luck'))}` : ''}${autoLuck() ? ` ＋オート ${P100(autoLuck())}` : ''}${pityLuck() ? ` ＋天井 ${P100(pityLuck())}` : ''}${dayB('luck') ? ` ＋${dayBonus().name} ${P100(dayB('luck'))}` : ''}${luckMults(SV.rolls + 1).map(([t, x]) => `・次は${t} ×${x}`).join('')}）`;
+  $('.chip.luck').title = `Luck（ツリー ${P100(treeLuck())}${SV.medals ? ` ＋勲章 ${P100(medalL())}` : ''}${buffVal('luck') ? ` ＋ポーション ${P100(buffVal('luck'))}` : ''}${autoLuck() ? ` ＋オート ${P100(autoLuck())}` : ''}${pityLuck() ? ` ＋天井 ${P100(pityLuck())}` : ''}${dayB('luck') ? ` ＋${dayBonus().name} ${P100(dayB('luck'))}` : ''}${evLuck() ? ` ＋${nowEvent().name} ${P100(evLuck())}` : ''}${luckMults(SV.rolls + 1).map(([t, x]) => `・次は${t} ×${x}`).join('')}）`;
   $('#hRolls').textContent = fmt(SV.rolls);
   renderBuffs(); updateYBadge();
 }
@@ -368,7 +371,8 @@ function luckyChips() {
 function renderBuffs() {
   const now = Date.now();
   SV.buffs = SV.buffs.filter((b) => b.until > now);
-  $('#hBuffs').innerHTML = luckyChips() + SV.buffs.map((b) => {
+  const ev = nowEvent();
+  $('#hBuffs').innerHTML = (ev ? `<span class="buff event" style="--ec:${ev.color}" title="${ev.name}（${eventSpan(ev)}）：限定の称号がどのエリアでも出る・Luck +${EVENT_LUCK * 100}%">${ev.icon} ${ev.name} 開催中</span>` : '') + luckyChips() + SV.buffs.map((b) => {
     const P = POTIONS[b.kind], s = Math.ceil((b.until - now) / 1000);
     return `<span class="buff" style="border-color:${P.color};color:${P.color}">${P.icon} ${P.name.replace('ポーション', '')}${ROMAN[b.tier - 1]} ${buffLeft(b, s)}</span>`;
   }).join('');
@@ -639,12 +643,13 @@ function renderTitles() {
   renderRecent();
   updateTitleCount();
   const L = linkedSet();
-  const F = [['own', '所持'], ['debut', '新登場'], ['all', 'すべて'], ['base', '基本'], ['area', 'エリア限定'], ['link', '連携']];
+  const F = [['own', '所持'], ['debut', '新登場'], ['all', 'すべて'], ['base', '基本'], ['area', 'エリア限定'], ['event', 'イベント'], ['link', '連携']];
   $('#titleFilters').innerHTML = F.map(([k, l]) => `<button data-f="${k}" aria-pressed="${k === titleFilter}">${l}</button>`).join('');
   const list = TITLES.filter((t) => {
     if (titleFilter === 'own') return SV.inv[t.id];
     if (titleFilter === 'debut') return t.accent && canHave(t);
-    if (titleFilter === 'base') return !t.area && !t.game;
+    if (titleFilter === 'base') return !t.area && !t.game && !t.event;
+    if (titleFilter === 'event') return !!t.event;
     if (titleFilter === 'area') return !!t.area;
     if (titleFilter === 'link') return !!t.game;
     return true;
@@ -663,6 +668,7 @@ function titleCard(t, L) {
   let src = '';
   if (t.game) src = (!canHave(t) ? `🔒 ${t.only.join('・')}専用・` : L.has(t.id) ? '🔗 ' : gameLinked(t.game) ? '🎯 条件まだ・' : '⛓ 未連携・') + esc(GAME[t.game].name);
   else if (t.area) src = '📍 ' + esc(AREA[t.area].name);
+  else if (t.event) src = `${EVENT[t.event].icon} ${EVENT[t.event].name}${eventOn(EVENT[t.event]) ? '・開催中' : '・期間外'}`;
   return `<button class="tcard ${own ? '' : 'locked'} ${t.sealed ? 'sealed' : ''} ${titleFilter==='debut'?'debut-card':''}" data-t="${t.id}" style="--tc:${t.accent || colorOf(t.tier)}">
     ${t.sealed && own ? sealCanvas() : ''}
     ${titleFilter==='debut'?medal(t):''}
@@ -716,6 +722,7 @@ function openTitle(id) {
   const L = linkedSet();
   let where = '基本の称号（どのエリアでも出る）';
   if (t.area) where = `${AREA[t.area].name}でだけ出る`;
+  if (t.event) { const E = EVENT[t.event]; where = `期間限定「${E.name}」（${eventSpan(E)}）の間だけ、どのエリアでも出る${eventOn(E) ? '（開催中！）' : '（今は出ません）'}`; }
   if (t.game) where = `${GAME[t.game].name}と連携すると抽選に追加${t.cond ? `：${t.cond}` : ''}${L.has(t.id) ? '（解放済み・抽選に入っています）' : gameLinked(t.game) ? '（ゲームとは連携済み。この称号の条件はまだ）' : '（未連携）'}`;
   if (t.only) where += `　🔒 ${t.only.join('・')}専用`;
   openModal(`
@@ -806,7 +813,7 @@ const CID = Math.random().toString(36).slice(2, 10);
 const PVP_DMG = 0.1; // 対人戦は長めに遊べるよう与ダメージを下げる
 const worldRoot = $('#arena');
 let FMOD = null, FW = null, entering = null, AVATAR = null, lockToastT = 0;
-const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.15.0'), import('./action/sim.js?v=1.15.0')])
+const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.16.0'), import('./action/sim.js?v=1.16.0')])
   .then(([v, s]) => ({ ...v, ...s })).catch((e) => { FMOD = null; throw e; }));
 const mapOpen = (id) => { const m = MAPS[id]; return !!m && (m.kind === 'hub' || m.kind === 'arena' || m.kind === 'tower' || areaOpen(m.area)); };
 const multiOn = () => SV.settings.multi !== false;
@@ -1416,7 +1423,7 @@ function achCtx() {
     pveCleared: AREAS.reduce((a, x) => a + Math.min(10, SV.pve[x.id] || 0), 0),
     bossCleared: AREAS.filter((x) => (SV.pve[x.id] || 0) >= 10).length,
     kills: Object.values(SV.kills || {}).reduce((a, n) => a + n, 0), potUsed: SV.potUsed || 0, towerBest: SV.tower?.best || 0, golden: SV.golden || 0,
-    nodes: TREE.filter((n) => SV.tree[n.id]).length, areaOwn: (id) => owned.filter((t) => t.area === id).length,
+    nodes: TREE.filter((n) => SV.tree[n.id]).length, areaOwn: (id) => owned.filter((t) => t.area === id).length, evOwn: (id) => owned.filter((t) => t.event === id).length,
   };
 }
 function claimable() {
@@ -1494,6 +1501,13 @@ function renderYari() {
       <p class="note" style="margin:0 0 8px"><b>${dayBonus().text}</b>（今日0時〜24時）</p>
       <div class="week-bonus">${DAY_BONUS.map((b, i) => `<span class="${i === new Date().getDay() ? 'now' : ''}"><b>${'日月火水木金土'[i]}</b>${b.icon}<small>${b.name}</small></span>`).join('')}</div>
     </div>
+    ${(() => {
+      const ev = nowEvent(); if (!ev) return '';
+      const list = TITLES.filter((t) => t.event === ev.id);
+      return `<div class="panel event-panel" style="--ec:${ev.color}"><h3 class="yh">${ev.icon} 期間限定イベント「${ev.name}」開催中（${eventSpan(ev)}）</h3>
+        <p class="note" style="margin:0 0 8px">期間中は、どのエリアでも${ev.name}の称号が出ます。Luck +${EVENT_LUCK * 100}%。集めた数：<b>${list.filter((t) => SV.inv[t.id]).length} / ${list.length}</b></p>
+        <div class="ev-list">${list.map((t) => `<span class="${SV.inv[t.id] ? 'own' : ''}"><b class="${SV.inv[t.id] ? 't' + t.tier : ''}">${SV.inv[t.id] ? esc(t.name) : '？？？'}</b><small>${odds(t.n)}</small></span>`).join('')}</div></div>`;
+    })()}
     <div class="panel">
       <h3 class="yh">📅 今日のデイリーミッション</h3>
       <ul class="ylist">${daily}</ul>

@@ -220,3 +220,12 @@ details.beast .bst {color:var(--gold,#ffcb3d);letter-spacing:1px}
 .week-bonus small {font-size:.62rem;color:var(--muted,#9aa3c7);text-align:center;line-height:1.2}
 .week-bonus .now {border-color:#9ef0ff;box-shadow:0 0 10px #9ef0ff44}
 .week-bonus .now b,.week-bonus .now small {color:#dff9ff}
+
+/* v1.16 期間限定イベント */
+.event-panel {border-color:color-mix(in srgb,var(--ec) 55%,transparent);background:linear-gradient(135deg,color-mix(in srgb,var(--ec) 14%,transparent),transparent 60%)}
+.ev-list {display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.ev-list span {display:grid;gap:2px;padding:7px 9px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07)}
+.ev-list span.own {border-color:color-mix(in srgb,var(--ec) 50%,transparent)}
+.ev-list b {font-size:.82rem;color:var(--muted,#9aa3c7)}
+.ev-list small {font-size:.68rem;color:var(--muted,#9aa3c7)}
+.buff.event {color:var(--ec);border-color:color-mix(in srgb,var(--ec) 60%,transparent)}
