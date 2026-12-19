@@ -4,7 +4,7 @@ import {
   SKILL_TYPES, PASSIVES, SHAPES, titleStats, dupCoins, BASE_ROLL_TIME, skillParams,
 } from './data.js';
 import { scanAll, readLinkCode, signOf, b64e, b64d } from './links.js';
-import { playerFighter, newBattle, resolveTurn, aiChoose, rng, fighterPower, enemyFighter } from './battle.js';
+import { playerFighter, fighterPower, enemyFighter } from './battle.js';
 import { PvpLink } from './net.js';
 
 const VERSION = '1.0.0';
@@ -15,7 +15,7 @@ const fmt = (n) => Math.floor(n || 0).toLocaleString('ja-JP');
 const odds = (n) => '1 / ' + fmt(n);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
-const colorOf = (tier) => (tier >= 6 ? '#e9e2ff' : RARITY[tier].color);
+const colorOf = (tier) => (tier >= 7 ? '#fff1b8' : tier >= 6 ? '#e9e2ff' : RARITY[tier].color);
 const USER_COLOR = { Lencie: '#ffcb3d', Goyo_Ota: '#52b0ff', tamakomugi: '#ff8fc0', guest: '#9aa3c7' };
 const dispName = (u) => (u === 'guest' ? 'ゲスト' : u);
 
@@ -441,7 +441,7 @@ $('#titleGrid').addEventListener('click', (e) => { const b = e.target.closest('[
 
 function skillHTML(sk, from) {
   const T = SKILL_TYPES[sk.type];
-  return `<div class="skill-box"><b>「${esc(sk.name)}」 <small>${T.label}・再使用 ${sk.cd}ターン${from ? '・' + esc(from) : ''}</small></b><small>${T.desc(sk.p)}</small></div>`;
+  return `<div class="skill-box"><b>「${esc(sk.name)}」 <small>${T.label}・再使用 ${sk.cd}秒${from ? '・' + esc(from) : ''}</small></b><small>${T.desc(sk.p)}</small></div>`;
 }
 function openTitle(id) {
   const t = TITLE[id], own = SV.inv[id] || 0, s = titleStats(t);
@@ -522,16 +522,19 @@ function openNode(id) {
   };
 }
 
-// ================= バトル =================
-let battleMode = 'pve', pveArea = null, BT = null, LINK = null, pvpStatus = '', turnTimer = 0;
+// ================= バトル（3Dアクション） =================
+let battleMode = 'pve', pveArea = null, BT = null, LINK = null, pvpStatus = '';
+const PVP_DMG = 0.1; // 対人戦は長めに遊べるよう与ダメージを下げる
+const arenaRoot = $('#arena');
+let ARENA_MOD = null;
+const loadArena = () => (ARENA_MOD ||= Promise.all([import('./action/view.js'), import('./action/sim.js')]).then(([v, s]) => ({ ...v, ...s })).catch((e) => { ARENA_MOD = null; throw e; }));
 $('#tab-battle .seg').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-mode]'); if (!b) return;
-  if (BT && !BT.st.over) { toast('戦闘中は切り替えられません'); return; }
-  battleMode = b.dataset.mode; BT = null; renderBattleTab();
+  if (BT) { toast('戦闘中は切り替えられません'); return; }
+  battleMode = b.dataset.mode; renderBattleTab();
 });
 function renderBattleTab() {
   $$('#tab-battle .seg button').forEach((b) => b.setAttribute('aria-selected', b.dataset.mode === battleMode));
-  if (BT) return renderFight();
   if (battleMode === 'pve') renderPve(); else renderPvp();
 }
 function needTitle() {
@@ -545,6 +548,10 @@ function stageInfo(areaId, stage) {
   const [name, shape, sk] = boss ? A.bossE : A.enemies[stage - 1];
   return { m, boss, name, shape, sk, reward: Math.round(8 * Math.pow(m, 1.6) * (boss ? 2 : 1)) };
 }
+const HOWTO = `<div class="howto">
+  <span><b>移動</b> WASD・矢印／画面の左側をドラッグ</span><span><b>攻撃</b> J・左クリック／⚔ボタン（3段目は強攻撃）</span>
+  <span><b>スキル</b> K・L／✦ボタン（装備中の称号の技）</span><span><b>ダッシュ</b> Space・Shift（一瞬無敵）</span>
+  <span><b>赤い予兆</b>が出たらダッシュでよけよう</span><span><b>AUTO</b> で自動戦闘にもできます</span></div>`;
 function renderPve() {
   if (needTitle()) return;
   if (!pveArea || !areaOpen(pveArea)) pveArea = SV.area;
@@ -553,7 +560,9 @@ function renderPve() {
     <div class="panel">
       <div class="row" style="justify-content:space-between"><h3>あなたの戦力</h3><span class="power">戦闘力 <b>${fmt(fighterPower(me))}</b></span></div>
       <p class="note"><b class="t${me.tier}">${esc(me.title)}</b>${me.sub ? ` ＋ ${esc(me.sub)}` : ''}　HP ${fmt(me.maxHp)}・攻撃 ${fmt(me.atk)}・防御 ${fmt(me.def)}・素早さ ${fmt(me.spd)}</p>
+      <p class="note">スキル：${me.skills.map((s) => `<b>${esc(s.name)}</b>（${SKILL_TYPES[s.type].label}・${s.cd}秒）`).join('　')}</p>
       <p class="note">${potionTierMax() ? `勝つと確率でポーション（I〜${ROMAN[potionTierMax() - 1]}）が手に入ります` : 'スキルツリーで「ポーション I 解禁」を取ると、勝利時にポーションが手に入ります'}</p>
+      ${HOWTO}
     </div>
     <div class="area-switch" id="pveAreas" style="margin-bottom:12px">${AREAS.map((a) => `<button role="radio" data-area="${a.id}" aria-checked="${a.id === pveArea}" ${areaOpen(a.id) ? '' : 'disabled'}>${areaOpen(a.id) ? '' : '🔒 '}${esc(a.name)}</button>`).join('')}</div>
     <div class="panel">
@@ -571,120 +580,49 @@ $('#battleBody').addEventListener('click', (e) => {
   const s = e.target.closest('#stages button[data-s]');
   if (s && !s.disabled) startPve(pveArea, +s.dataset.s);
 });
-function startPve(areaId, stage) {
-  const info = stageInfo(areaId, stage);
-  const foe = enemyFighter(info.name, info.shape, info.sk, info.m, info.boss);
-  BT = { mode: 'pve', my: 'a', st: newBattle(myFighter(), foe, (Math.random() * 2 ** 32) >>> 0), areaId, stage, info, auto: SV.settings.autoBattle, busy: false };
-  renderFight();
-  if (BT.auto) scheduleAutoTurn();
+async function withArena() {
+  try { return await loadArena(); } catch (err) { toast('⚠️ 3D画面を読み込めませんでした。通信を確かめてもう一度どうぞ', '#ff6b7d'); BT = null; return null; }
 }
-
-// --- 戦闘画面 ---
-function fcardHTML(f, side) {
-  const r = f.hp / f.maxHp, cls = r < 0.3 ? 'low' : r < 0.6 ? 'mid' : '';
-  const fx = f.fx.map((e) => ({ guard: '🛡守り', atkUp: '⬆攻撃', defDown: '⬇防御', burn: '🔥炎上', counter: '↩反撃' }[e.k] + e.t)).concat(f.stunned ? ['💫気絶'] : []);
-  return `<div class="fcard" id="fc-${side}">
-    <div class="fn">${esc(f.name)}${f.boss ? ' 👑' : ''}</div>
-    <div class="ft ${f.titleId ? 't' + f.tier : ''}">${f.titleId ? esc(f.title) : (f.boss ? 'ボス' : '敵')}${f.sub ? `<span style="color:var(--muted)"> ＋ ${esc(f.sub)}</span>` : ''}</div>
-    <div class="hpbar ${cls}"><i style="width:${Math.max(0, r * 100)}%"></i></div>
-    <div class="hpnum">HP ${fmt(f.hp)} / ${fmt(f.maxHp)}　<span class="power">⚔${fmt(fighterPower(f))}</span></div>
-    <div class="fx-list">${fx.map((x) => `<span>${x}</span>`).join('')}</div>
-  </div>`;
+async function startPve(areaId, stage) {
+  if (BT) return;
+  BT = { mode: 'pve', areaId, stage, loading: true };
+  const M = await withArena(); if (!M) return;
+  const info = stageInfo(areaId, stage), A = AREA[areaId];
+  const main = enemyFighter(info.name, info.shape, info.sk, info.m, info.boss);
+  const mi = A.enemies[Math.max(0, Math.min(8, stage - 2))];
+  const minion = enemyFighter(mi[0], mi[1], mi[2], info.m * 0.6, false);
+  const w = new M.World({ mode: 'pve' });
+  M.setupPve(w, { stage, main, mainShape: info.shape, minion, minionShapes: [mi[1]], me: myFighter() });
+  Object.assign(BT, { info, loading: false, oppPower: fighterPower(main) });
+  openArenaFor(M, w, A);
 }
-function renderFight() {
-  const { st, my } = BT, op = my === 'a' ? 'b' : 'a';
-  const me = st[my], foe = st[op];
-  const title = BT.mode === 'pve' ? `${esc(AREA[BT.areaId].name)} ステージ${BT.stage}` : BT.mode === 'ghost' ? 'ゴースト対戦' : `PvP 部屋「${esc(LINK?.code || '')}」`;
-  $('#battleBody').innerHTML = `
-    <div class="fight">
-      <p class="note" style="margin:0">${title}　<span id="turnNo">ターン ${Math.min(st.turn, 40)}</span></p>
-      <div class="fighters">${fcardHTML(me, 'me')}<div class="vs">VS</div>${fcardHTML(foe, 'foe')}</div>
-      <div class="blog" id="blog"></div>
-      <div class="wait-note" id="waitNote"></div>
-      <div class="acts" id="acts"></div>
-      <div class="row" style="justify-content:space-between">
-        ${BT.mode !== 'pvp' ? `<button class="btn toggle small" id="autoFight" aria-pressed="${!!BT.auto}"><span class="dot"></span>オート戦闘</button>` : '<span></span>'}
-        <button class="btn small danger" id="flee">${BT.mode === 'pvp' ? '退出する' : '逃げる'}</button>
-      </div>
-    </div>`;
-  const blog = $('#blog');
-  blog.innerHTML = st.log.map(logLine).join('');
-  blog.scrollTop = blog.scrollHeight;
-  if (st.over) showResult(); else renderActs();
+function openArenaFor(M, w, area) {
+  const me = myFighter();
+  BT.world = w;
+  BT.arena = M.openArena(arenaRoot, {
+    world: w, mode: BT.mode, area: area || AREA[SV.area],
+    me: { name: dispName(USER), title: me.title, tier: me.tier, sub: me.sub },
+    colorOf, auto: BT.mode !== 'pvp' && !!SV.settings.autoBattle,
+    onAuto: (v) => { SV.settings.autoBattle = v; save(); },
+    onExit: () => endBattle(), onEnd: (res) => showResult(res), sfx,
+  });
 }
-const logLine = (l) => `<p class="${l.cls || ''}">${esc(l.text)}</p>`;
-function refreshFight(out, hitSides) {
-  const { st, my } = BT, op = my === 'a' ? 'b' : 'a';
-  if (!$('#fc-me')) return;
-  $('#fc-me').outerHTML = fcardHTML(st[my], 'me');
-  $('#fc-foe').outerHTML = fcardHTML(st[op], 'foe');
-  for (const s of hitSides) { const el = $(s === my ? '#fc-me' : '#fc-foe'); if (el) { el.classList.add('hit'); } }
-  const blog = $('#blog');
-  blog.insertAdjacentHTML('beforeend', `<p class="turn">― ターン ${st.turn - 1} ―</p>` + out.map(logLine).join(''));
-  blog.scrollTop = blog.scrollHeight;
-  $('#turnNo').textContent = 'ターン ' + Math.min(st.turn, 40);
-  if (hitSides.length) sfx.hit();
-}
-function renderActs() {
-  if (!$('#acts')) return;
-  const { st, my } = BT, me = st[my];
-  const waiting = BT.mode === 'pvp' && BT.picked;
-  $('#acts').innerHTML = `
-    <button class="btn" data-act="atk" ${waiting || BT.busy ? 'disabled' : ''}>⚔ 攻撃<small>ふつうの攻撃</small></button>
-    ${me.skills.map((s, i) => `<button class="btn sk" data-act="skill${i}" ${me.cds[i] || waiting || BT.busy ? 'disabled' : ''}>✦ ${esc(s.name)}<small>${me.cds[i] ? `あと${me.cds[i]}ターン` : SKILL_TYPES[s.type].label}</small></button>`).join('')}
-    <button class="btn" data-act="def" ${waiting || BT.busy ? 'disabled' : ''}>🛡 防御<small>被ダメ半減・少し回復</small></button>`;
-  $('#waitNote').textContent = waiting ? '相手の行動を待っています…' : BT.mode === 'pvp' ? `行動を選んでください（${BT.left ?? 30}秒）` : '';
-}
-$('#battleBody').addEventListener('click', (e) => {
-  if (!BT) return;
-  const b = e.target.closest('#acts button[data-act]');
-  if (b && !b.disabled) { chooseAct(b.dataset.act); return; }
-  if (e.target.closest('#autoFight')) {
-    BT.auto = !BT.auto; SV.settings.autoBattle = BT.auto; save();
-    e.target.closest('#autoFight').setAttribute('aria-pressed', BT.auto);
-    if (BT.auto) scheduleAutoTurn();
-    return;
-  }
-  if (e.target.closest('#flee')) { endBattle(); return; }
-  if (e.target.closest('#again')) { const { areaId, stage } = BT; startPve(areaId, stage); return; }
-  if (e.target.closest('#nextStage')) { const { areaId, stage } = BT; startPve(areaId, Math.min(10, stage + 1)); return; }
-  if (e.target.closest('#backMenu')) { const wasPvp = BT.mode === 'pvp'; BT = null; if (wasPvp) closeLink(); renderBattleTab(); return; }
-  if (e.target.closest('#rematch')) { requestRematch(); return; }
-  if (e.target.closest('#ghostAgain')) { startGhost(BT.ghostCode); }
-});
-function chooseAct(act) {
-  if (BT.st.over || BT.busy) return;
-  if (BT.mode === 'pvp') return pvpChoose(act);
-  BT.busy = true;
-  const { st } = BT;
-  const foeAct = aiChoose(st.b, st.a, rng(st.seed ^ (st.step * 2654435761)));
-  playTurn({ a: act, b: foeAct });
-}
-async function playTurn(acts) {
-  const { st } = BT;
-  const hpBefore = { a: st.a.hp, b: st.b.hp };
-  const out = resolveTurn(st, acts);
-  refreshFight(out, ['a', 'b'].filter((s) => st[s].hp < hpBefore[s]));
-  await sleep(BT.mode === 'pvp' ? 200 : 380);
-  if (!BT) return;
-  BT.busy = false;
-  if (st.over) return showResult();
-  renderActs();
-  if (BT.auto) scheduleAutoTurn();
-}
-function scheduleAutoTurn() {
-  setTimeout(() => {
-    if (!BT || !BT.auto || BT.st.over || BT.busy || BT.mode === 'pvp') return;
-    const { st } = BT;
-    chooseAct(aiChoose(st.a, st.b, rng(st.seed ^ (st.step * 40503))));
-  }, 550);
-}
-function endBattle(silent) {
+function closeArena() { if (BT && BT.arena) BT.arena.destroy(); BT = null; }
+function endBattle() {
   if (!BT) return;
   if (BT.mode === 'pvp') { LINK?.send({ type: 'leave' }); closeLink(); }
-  BT = null; clearInterval(turnTimer);
-  if (!silent) renderBattleTab();
+  closeArena();
+  renderBattleTab();
 }
+arenaRoot.addEventListener('click', (e) => {
+  if (!BT) return;
+  const go = (sel) => e.target.closest(sel);
+  if (go('#again')) { const { areaId, stage } = BT; closeArena(); startPve(areaId, stage); return; }
+  if (go('#nextStage')) { const { areaId, stage } = BT; closeArena(); startPve(areaId, Math.min(10, stage + 1)); return; }
+  if (go('#backMenu')) { const wasPvp = BT.mode === 'pvp'; if (wasPvp) { LINK?.send({ type: 'leave' }); closeLink(); } closeArena(); renderBattleTab(); return; }
+  if (go('#rematch')) { requestRematch(); return; }
+  if (go('#ghostAgain')) { const code = BT.ghostCode; closeArena(); startGhost(code); }
+});
 
 function dropPotion(chance, bonusTier = 0) {
   const max = potionTierMax();
@@ -699,49 +637,40 @@ function dropPotion(chance, bonusTier = 0) {
   return { kind, tier };
 }
 const potionLabel = (p) => `${POTIONS[p.kind].icon} ${POTIONS[p.kind].name} ${ROMAN[p.tier - 1]}`;
-function showResult() {
-  clearInterval(turnTimer);
-  const { st, my } = BT, op = my === 'a' ? 'b' : 'a';
-  const win = st.winner === my;
-  if (!BT.rewarded) {
-    BT.rewarded = true;
-    let coins = 0, pot = null, note = '';
-    if (BT.mode === 'pve') {
-      const areaIdx = AREAS.findIndex((a) => a.id === BT.areaId);
-      if (win) {
-        const first = (SV.pve[BT.areaId] || 0) < BT.stage;
-        coins = BT.info.reward * (first ? 3 : 1);
-        if (first) { SV.pve[BT.areaId] = BT.stage; note = '初クリアボーナス ×3！'; }
-        pot = dropPotion(BT.info.boss ? 0.55 : 0.22, areaIdx);
-      }
-    } else if (BT.mode === 'pvp') {
-      if (win) { coins = Math.max(20, Math.round(fighterPower(st[op]) / 5)); pot = dropPotion(0.6, 2); SV.pvp.w++; } else { coins = 5; SV.pvp.l++; }
-    } else if (BT.mode === 'ghost') {
-      if (win) {
-        if (SV.ghost[BT.ghostKey] !== today()) { SV.ghost[BT.ghostKey] = today(); coins = Math.max(10, Math.round(fighterPower(st[op]) / 10)); pot = dropPotion(0.3, 1); }
-        else note = 'このゴーストからの報酬は今日はもう受け取りました';
-      }
+function showResult(res) {
+  if (!BT || !BT.arena) return;
+  const win = !!res.win;
+  let coins = 0, pot = null, note = '';
+  if (BT.mode === 'pve') {
+    const areaIdx = AREAS.findIndex((a) => a.id === BT.areaId);
+    if (win) {
+      const first = (SV.pve[BT.areaId] || 0) < BT.stage;
+      coins = BT.info.reward * (first ? 3 : 1);
+      if (first) { SV.pve[BT.areaId] = BT.stage; note = '初クリアボーナス ×3！'; }
+      pot = dropPotion(BT.info.boss ? 0.55 : 0.22, areaIdx);
     }
-    SV.coins += coins; save(); updateHeader();
-    BT.reward = { coins, pot, note };
-    win ? sfx.win() : sfx.lose();
+  } else if (BT.mode === 'pvp') {
+    if (win) { coins = Math.max(20, Math.round(BT.oppPower / 5)); pot = dropPotion(0.6, 2); SV.pvp.w++; } else { coins = 5; SV.pvp.l++; }
+  } else if (BT.mode === 'ghost') {
+    if (win) {
+      if (SV.ghost[BT.ghostKey] !== today()) { SV.ghost[BT.ghostKey] = today(); coins = Math.max(10, Math.round(BT.oppPower / 10)); pot = dropPotion(0.3, 1); }
+      else note = 'このゴーストからの報酬は今日はもう受け取りました';
+    }
   }
-  const { coins, pot, note } = BT.reward;
-  if (!$('#acts')) return;
-  $('#acts').innerHTML = '';
-  $('#waitNote').textContent = '';
+  SV.coins += coins; save(); updateHeader();
+  win ? sfx.win() : sfx.lose();
+  const why = { time: '時間切れ：残りHPの割合で判定', boss: 'ボスを倒した！', clear: '敵を全滅させた！', kill: '相手を倒した！', dead: 'やられてしまった…' }[res.why] || '';
   const btns = BT.mode === 'pve'
     ? `${win && BT.stage < 10 ? '<button class="btn primary" id="nextStage">次のステージへ</button>' : ''}<button class="btn" id="again">もう一度</button><button class="btn" id="backMenu">ステージ選択へ</button>`
-    : BT.mode === 'ghost' ? '<button class="btn" id="ghostAgain">もう一度</button><button class="btn" id="backMenu">戻る</button>'
-    : `${LINK && LINK.role === 'host' ? '<button class="btn primary" id="rematch">再戦する</button>' : '<span class="note">ホストが再戦を選べます</span>'}<button class="btn" id="backMenu">退出</button>`;
-  $('#waitNote').innerHTML = `<div class="result-box"><div class="big ${win ? 'win' : 'lose'}">${win ? 'WIN!' : 'LOSE…'}</div>
+    : BT.mode === 'ghost' ? '<button class="btn primary" id="ghostAgain">もう一度</button><button class="btn" id="backMenu">戻る</button>'
+    : `${LINK && LINK.role === 'host' ? '<button class="btn primary" id="rematch">再戦する</button>' : LINK ? '<button class="btn" id="rematch">再戦をたのむ</button>' : ''}<button class="btn" id="backMenu">退出</button>`;
+  BT.arena.showResult(`<div class="big ${win ? 'win' : 'lose'}">${win ? 'WIN!' : 'LOSE…'}</div>
+    <p class="note">${esc(why)}${BT.mode === 'pve' ? `・撃破 ${BT.world.kills}体` : ''}・${Math.round(BT.world.t)}秒</p>
     <p>${coins ? `🪙 +${fmt(coins)}` : ''}${pot ? `　${potionLabel(pot)} を手に入れた！` : ''}</p>${note ? `<p class="note">${esc(note)}</p>` : ''}
-    <div class="row" style="justify-content:center">${btns}</div></div>`;
-  const auto = $('#autoFight'); if (auto) auto.hidden = true;
-  const flee = $('#flee'); if (flee) flee.hidden = true;
+    <div class="row">${btns}</div>`);
 }
 
-// --- PvP（リアルタイム） ---
+// --- PvP（リアルタイム3D） ---
 function renderPvp() {
   if (needTitle()) return;
   const me = myFighter();
@@ -750,15 +679,16 @@ function renderPvp() {
   $('#battleBody').innerHTML = `
     <div class="panel">
       <div class="row" style="justify-content:space-between"><h3>リアルタイム対戦</h3><span class="power">戦績 ${SV.pvp.w}勝 ${SV.pvp.l}敗</span></div>
-      <p class="note">片方が部屋を作り、もう片方が4文字の部屋コードを入れると対戦できます。お互いに毎ターン行動を選ぶ同時ターン制です。</p>
+      <p class="note">片方が部屋を作り、もう片方が4文字の部屋コードを入れると、同じアリーナで3Dアクション対戦ができます。2分30秒で決着しなければ残りHPの割合で判定。1分を過ぎるとダメージがどんどん上がります。</p>
       ${connecting ? `<div id="pvpWait">${LINK.code && LINK.role === 'host' ? `<p class="note" style="text-align:center;margin:8px 0 0">部屋コード</p><div class="room-code">${esc(LINK.code)}</div>` : ''}<p class="wait-note" id="pvpStatus">${esc(pvpStatus)}</p><div class="row" style="justify-content:center"><button class="btn small danger" id="pvpCancel">やめる</button></div></div>` : `
       <div class="row" style="margin-top:8px"><button class="btn primary" id="pvpHost">部屋を作る</button></div>
       <div class="row" style="margin-top:8px"><input type="text" id="pvpCode" maxlength="4" placeholder="部屋コード" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.2em"><button class="btn" id="pvpJoin">部屋に入る</button></div>
       ${pvpStatus ? `<p class="wait-note">${esc(pvpStatus)}</p>` : ''}`}
+      ${HOWTO}
     </div>
     <div class="panel">
       <h3>ゴースト対戦</h3>
-      <p class="note">自分のバトルコードを友だちに送ると、相手はあなたの分身（AI）と戦えます。同時にオンラインじゃなくても遊べます。勝つと1つのコードにつき1日1回報酬あり。</p>
+      <p class="note">自分のバトルコードを友だちに送ると、相手はあなたの分身（AI）と3Dで戦えます。同時にオンラインじゃなくても遊べます。勝つと1つのコードにつき1日1回報酬あり。</p>
       <p class="note" style="margin-top:8px">あなたのバトルコード（${esc(me.title)}・戦闘力 ${fmt(fighterPower(me))}）</p>
       <div class="row"><input type="text" readonly value="${esc(myCode)}" class="codebox" id="myBCode"><button class="btn small" id="copyBCode">コピー</button></div>
       <div class="row" style="margin-top:10px"><input type="text" id="ghostIn" placeholder="友だちのバトルコードを貼り付け"><button class="btn" id="ghostGo">対戦</button></div>
@@ -777,21 +707,20 @@ $('#battleBody').addEventListener('click', async (e) => {
   if (e.target.closest('#ghostGo')) startGhost($('#ghostIn').value.trim());
 });
 function setPvpStatus(text) { pvpStatus = text; if (battleMode === 'pvp' && !BT && currentTab === 'battle') renderPvp(); }
-function closeLink() { if (LINK) { LINK.close(); LINK = null; } clearInterval(turnTimer); }
+function closeLink() { if (LINK) { LINK.close(); LINK = null; } }
 function openLink(role, code) {
   closeLink();
   pvpStatus = '';
   LINK = new PvpLink({
     onStatus: (t) => setPvpStatus(t),
-    onOpen: () => LINK.send({ type: 'hello', v: 1, f: myFighter() }),
+    onOpen: () => LINK.send({ type: 'hello', v: 2, f: myFighter() }),
     onMessage: onPvpMessage,
     onClose: () => {
-      const inFight = BT && BT.mode === 'pvp' && !BT.st.over;
+      const inFight = BT && BT.mode === 'pvp' && BT.world && !BT.world.over;
       closeLink();
-      if (BT && BT.mode === 'pvp') { BT = null; }
+      if (inFight) { closeArena(); toast('相手との接続が切れました', '#ff6b7d'); }
       pvpStatus = inFight ? '相手との接続が切れました' : '';
-      if (inFight) toast('相手との接続が切れました', '#ff6b7d');
-      if (currentTab === 'battle' && battleMode === 'pvp') renderBattleTab();
+      if (!BT && currentTab === 'battle' && battleMode === 'pvp') renderBattleTab();
     },
   });
   try { role === 'host' ? LINK.host() : LINK.join(code); } catch (err) { toast('⚠️ ' + esc(err.message), '#ff6b7d'); LINK = null; }
@@ -801,113 +730,57 @@ function openLink(role, code) {
 function cleanFighter(f) {
   if (!f || typeof f !== 'object') return null;
   const num = (v, lo, hi) => (typeof v === 'number' && isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo);
-  const skills = (Array.isArray(f.skills) ? f.skills : []).slice(0, 2).filter((s) => s && SKILL_TYPES[s.type]).map((s) => {
-    const tier = num(f.tier, 0, 6) | 0;
-    return { type: s.type, name: String(s.name || SKILL_TYPES[s.type].label).slice(0, 24), cd: SKILL_TYPES[s.type].cd, p: skillParams(s.type, tier) };
-  });
+  const tier = num(f.tier, 0, RARITY.length - 1) | 0;
+  const skills = (Array.isArray(f.skills) ? f.skills : []).slice(0, 2).filter((s) => s && SKILL_TYPES[s.type]).map((s) => ({
+    type: s.type, name: String(s.name || SKILL_TYPES[s.type].label).slice(0, 24), cd: SKILL_TYPES[s.type].cd, p: skillParams(s.type, tier),
+  }));
   if (!skills.length) return null;
   return {
     name: String(f.name || '相手').slice(0, 20), title: String(f.title || '').slice(0, 30), titleId: TITLE[f.titleId] ? f.titleId : 'b01',
-    sub: f.sub ? String(f.sub).slice(0, 30) : null, tier: num(f.tier, 0, 6) | 0,
-    maxHp: Math.round(num(f.maxHp, 1, 1e7)), atk: Math.round(num(f.atk, 1, 1e6)), def: Math.round(num(f.def, 1, 1e6)), spd: Math.round(num(f.spd, 1, 1e4)),
+    sub: f.sub ? String(f.sub).slice(0, 30) : null, tier,
+    maxHp: Math.round(num(f.maxHp, 1, 1e8)), atk: Math.round(num(f.atk, 1, 1e7)), def: Math.round(num(f.def, 1, 1e7)), spd: Math.round(num(f.spd, 1, 1e4)),
     crit: num(f.crit, 0, 0.6), regen: num(f.regen, 0, 0.2), skills,
   };
 }
 function onPvpMessage(d) {
   if (!d || typeof d !== 'object' || !LINK) return;
   if (d.type === 'hello') {
+    if (d.v !== 2) { setPvpStatus('相手のページが古いままです。お互いにページを再読み込みしてください'); return; }
     const opp = cleanFighter(d.f);
     if (!opp) return;
     LINK.opp = opp;
     if (LINK.role === 'host') startPvpBattle();
-  } else if (d.type === 'start' && LINK.role === 'guest') {
-    const st = cleanState(d.st);
-    if (!st) return;
-    BT = { mode: 'pvp', my: 'b', st, picked: false };
-    battleMode = 'pvp'; startTurnTimer();
-    if (currentTab !== 'battle') { show('battle'); toast('⚔️ PvPが始まりました！'); } else renderFight();
-  } else if (d.type === 'act' && LINK.role === 'host' && BT && BT.mode === 'pvp') {
-    if (d.turn !== BT.st.turn || typeof d.act !== 'string') return;
-    BT.acts.b = sanitizeAct(d.act, BT.st.b); tryResolvePvp();
-  } else if (d.type === 'state' && LINK.role === 'guest' && BT && BT.mode === 'pvp') {
-    const st = cleanState(d.st);
-    if (!st) return;
-    const hpBefore = { a: BT.st.a.hp, b: BT.st.b.hp };
-    const out = Array.isArray(d.log) ? d.log.slice(0, 40).map((l) => ({ text: String((l && l.text) || '').slice(0, 120), cls: String((l && l.cls) || '').replace(/[^a-z]/g, '') })) : [];
-    st.log = BT.st.log.concat(out).slice(-200);
-    BT.st = st; BT.picked = false;
-    refreshFight(out, ['a', 'b'].filter((s) => BT.st[s].hp < hpBefore[s]));
-    if (BT.st.over) showResult(); else { startTurnTimer(); renderActs(); }
+  } else if (d.type === 'start' && LINK.role === 'guest' && LINK.opp) {
+    startPvpArena('guest');
+  } else if (d.type === 'g') {
+    if (BT && BT.mode === 'pvp' && BT.world) BT.world.onNet(d.m);
   } else if (d.type === 'rematch' && LINK.role === 'host') {
     startPvpBattle();
   } else if (d.type === 'leave') {
     toast('相手が退出しました');
   }
 }
-// ホストから届いた戦闘の状態も作り直す（画面に出す値をすべて確かめる）
-function cleanState(s) {
-  if (!s || typeof s !== 'object') return null;
-  const num = (v, lo, hi) => (typeof v === 'number' && isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo);
-  const FX = ['guard', 'atkUp', 'defDown', 'burn', 'counter'];
-  const side = (f) => {
-    const c = cleanFighter(f);
-    if (!c) return null;
-    c.hp = Math.round(num(f.hp, 0, c.maxHp));
-    c.cds = c.skills.map((_, i) => num(Array.isArray(f.cds) ? f.cds[i] : 0, 0, 9) | 0);
-    c.fx = (Array.isArray(f.fx) ? f.fx : []).slice(0, 12).filter((e) => e && FX.includes(e.k)).map((e) => ({ k: e.k, v: num(e.v, 0, 5), t: num(e.t, 0, 9) | 0 }));
-    c.stunned = !!f.stunned; c.guarding = false; c.boss = false;
-    return c;
-  };
-  const a = side(s.a), b = side(s.b);
-  if (!a || !b) return null;
-  return { a, b, turn: num(s.turn, 1, 99) | 0, seed: Number(s.seed) >>> 0, step: num(s.step, 0, 9999) | 0, over: !!s.over, winner: s.winner === 'a' || s.winner === 'b' ? s.winner : null, log: [] };
-}
-function sanitizeAct(act, f) {
-  if (act === 'atk' || act === 'def') return act;
-  const m = /^skill([01])$/.exec(act);
-  if (m && f.skills[+m[1]] && f.cds[+m[1]] === 0) return act;
-  return 'atk';
-}
 function startPvpBattle() {
-  const st = newBattle(myFighter(), LINK.opp, (Math.random() * 2 ** 32) >>> 0);
-  BT = { mode: 'pvp', my: 'a', st, acts: {}, picked: false };
+  if (!LINK || !LINK.opp) return;
+  LINK.send({ type: 'start' });
+  startPvpArena('host');
+}
+async function startPvpArena(role) {
+  const M = await withArena(); if (!M || !LINK) return;
+  if (BT) closeArena();
+  const host = role === 'host';
+  const w = new M.World({ mode: 'pvp', isHost: host, net: { send: (m) => LINK && LINK.send({ type: 'g', m }) }, heatStart: 60, timeLimit: 150, dmgMul: [PVP_DMG, PVP_DMG] });
+  w.add(M.makeUnit(myFighter(), { team: 0, isMe: true, ctl: 'input', x: host ? -7 : 7, z: 0, face: host ? Math.PI / 2 : -Math.PI / 2 }));
+  w.add(M.makeUnit(LINK.opp, { team: 1, ctl: 'remote', x: host ? 7 : -7, z: 0, face: host ? -Math.PI / 2 : Math.PI / 2 }));
+  BT = { mode: 'pvp', oppPower: fighterPower(LINK.opp) };
   battleMode = 'pvp';
-  LINK.send({ type: 'start', st });
-  startTurnTimer();
-  if (currentTab !== 'battle') { show('battle'); toast('⚔️ PvPが始まりました！'); } else renderFight();
-}
-function pvpChoose(act) {
-  if (BT.picked) return;
-  BT.picked = true;
-  if (LINK.role === 'host') { BT.acts.a = act; tryResolvePvp(); }
-  else LINK.send({ type: 'act', turn: BT.st.turn, act });
-  renderActs();
-}
-function tryResolvePvp() {
-  if (!BT.acts.a || !BT.acts.b) { if (BT.picked) renderActs(); return; }
-  const st = BT.st, hpBefore = { a: st.a.hp, b: st.b.hp };
-  const out = resolveTurn(st, { a: BT.acts.a, b: BT.acts.b });
-  BT.acts = {}; BT.picked = false;
-  LINK.send({ type: 'state', st, log: out });
-  refreshFight(out, ['a', 'b'].filter((s) => st[s].hp < hpBefore[s]));
-  if (st.over) showResult(); else { startTurnTimer(); renderActs(); }
-}
-function startTurnTimer() {
-  clearInterval(turnTimer);
-  if (!BT) return;
-  BT.left = 30;
-  turnTimer = setInterval(() => {
-    if (!BT || BT.mode !== 'pvp' || BT.st.over) { clearInterval(turnTimer); return; }
-    BT.left--;
-    const w = $('#waitNote'); if (w && !BT.picked) w.textContent = `行動を選んでください（${BT.left}秒）`;
-    if (BT.left <= 0 && !BT.picked) pvpChoose('atk');
-    // ホストは相手が長く選ばない時に代わりに攻撃を選ぶ
-    if (LINK && LINK.role === 'host' && BT.left <= -8 && !BT.acts.b) { BT.acts.b = 'atk'; tryResolvePvp(); }
-  }, 1000);
+  if (currentTab !== 'battle') show('battle');
+  toast('⚔️ PvPが始まりました！');
+  openArenaFor(M, w);
 }
 function requestRematch() {
   if (!LINK) return;
-  if (LINK.role === 'host') startPvpBattle(); else LINK.send({ type: 'rematch' });
+  if (LINK.role === 'host') startPvpBattle(); else { LINK.send({ type: 'rematch' }); toast('再戦をたのみました'); }
 }
 
 // --- ゴースト ---
@@ -925,12 +798,17 @@ function readBattleCode(code) {
   const cap = (v) => Math.max(0, Math.min(0.5, +v || 0));
   return { f: playerFighter(String(d.n || '???').slice(0, 20) + 'の分身', ids, { hp: cap(d.b?.hp), atk: cap(d.b?.atk), def: cap(d.b?.def) }), key: m[2] };
 }
-function startGhost(code) {
+async function startGhost(code) {
+  if (BT) return;
   let g;
   try { g = readBattleCode(code); } catch (e) { toast('⚠️ ' + esc(e.message), '#ff6b7d'); return; }
-  BT = { mode: 'ghost', my: 'a', st: newBattle(myFighter(), g.f, (Math.random() * 2 ** 32) >>> 0), ghostKey: g.key, ghostCode: code, auto: SV.settings.autoBattle };
-  renderFight();
-  if (BT.auto) scheduleAutoTurn();
+  BT = { mode: 'ghost', ghostKey: g.key, ghostCode: code, oppPower: fighterPower(g.f), loading: true };
+  const M = await withArena(); if (!M) return;
+  const w = new M.World({ mode: 'ghost', heatStart: 60, timeLimit: 150, dmgMul: [PVP_DMG, PVP_DMG] });
+  w.add(M.makeUnit(myFighter(), { team: 0, isMe: true, ctl: 'input', x: 0, z: 7, face: Math.PI }));
+  w.add(M.makeUnit(g.f, { team: 1, ctl: 'ai', x: 0, z: -7, face: 0, dodge: 0.55 }));
+  BT.loading = false;
+  openArenaFor(M, w);
 }
 
 // ================= ポーション =================
@@ -982,7 +860,7 @@ function renderLink() {
       info = r.info ? esc(r.info) : 'このブラウザでまだ遊んだ記録がありません';
     } else {
       status = got ? `<span class="status on">連携中 ${got}/${titles.length}</span>` : '<span class="status code">連携コード</span>';
-      info = 'Claudeのアーティファクトは別の場所で動いているため、ゲーム内の「全部連携RNG」ボタンから連携します（ボタンは順次追加予定）。連携コードを持っていれば下に貼り付けてください。';
+      info = 'Claudeのアーティファクトは別の場所で動いているため、ゲーム内の「全部連携RNG」ボタンから連携します（各作品の左下にあるボタン）。連携コードを持っていれば下に貼り付けてください。';
     }
     return `<div class="game">
       <div class="game-h"><h3>${esc(g.name)}</h3><a href="${g.url}" target="_blank" rel="noopener">遊ぶ ↗</a>${status}</div>

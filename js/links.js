@@ -9,121 +9,151 @@ const n = (v) => (typeof v === 'number' && isFinite(v) ? v : 0);
 const fmt = (v) => Number(v || 0).toLocaleString('ja-JP');
 
 // 各ゲームの判定。found: 遊んだ形跡があるか / t: 条件を満たした称号ID / info: 画面に出す要約
+const len = (v) => (Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : 0);
+const ownCount = (o) => (o && typeof o === 'object' ? Object.keys(o).filter((k) => o[k] > 0 || (o[k] && typeof o[k] === 'object')).length : 0);
+const add = (t, cond, id) => { if (cond) t.push(id); };
+
 export const SCANNERS = {
   kasane() {
-    const best = J('kt.best') || {}, played = J('kt.played') || {}, dan = J('kt.danBest') || {};
+    const best = J('kt.best') || {}, played = J('kt.played') || {}, dan = J('kt.danBest') || {}, senki = J('kt.senki') || {};
     const crowns = Object.values(best).map((b) => b && b.crown).filter(Boolean);
     const has = (list) => crowns.some((c) => list.includes(c));
     const plays = Object.values(played).reduce((s, p) => s + n(p && p.n), 0);
-    const found = plays > 0 || Object.keys(best).length > 0;
-    const t = [];
-    if (found) t.push('kt1');
-    if (has(['fc', 'zenryo', 'zentoku'])) t.push('kt2');
-    if (Object.values(dan).some(Boolean)) t.push('kt3');
-    if (has(['zenryo', 'zentoku'])) t.push('kt4');
-    if (has(['zentoku'])) t.push('kt5');
     const fc = crowns.filter((c) => c !== 'clear').length;
-    return { found, t, info: found ? `演奏 ${fmt(plays)}回・フルコンボ以上 ${fc}譜面・段位 ${Object.keys(dan).length}` : '' };
+    const found = plays > 0 || Object.keys(best).length > 0 || n(senki.kills) > 0;
+    const t = [];
+    add(t, found, 'kt1');
+    add(t, plays >= 100, 'kt6');
+    add(t, has(['fc', 'zenryo', 'zentoku']), 'kt2');
+    add(t, n(senki.kills) >= 100, 'kt8');
+    add(t, Object.values(dan).some(Boolean), 'kt3');
+    add(t, fc >= 10, 'kt9');
+    add(t, has(['zenryo', 'zentoku']), 'kt4');
+    add(t, Object.values(dan).includes('gold'), 'kt7');
+    add(t, has(['zentoku']), 'kt5');
+    return { found, t, info: found ? `演奏 ${fmt(plays)}回・フルコンボ以上 ${fc}譜面・段位 ${Object.keys(dan).length}・戦記 ${fmt(n(senki.kills))}体` : '' };
   },
   zukan() {
     const g = J('oc_game');
     if (!g) return { found: false, t: [] };
-    const pulls = n(g.pulls), own = Object.keys(g.own || {}).filter((k) => g.own[k] > 0).length, tower = n(g.tower);
+    const pulls = n(g.pulls), own = ownCount(g.own), tower = n(g.tower);
     const found = pulls > 0 || own > 0 || !!g.ts;
     const t = [];
-    if (pulls >= 1 || own > 0) t.push('zk1');
-    if (pulls >= 300) t.push('zk2');
-    if (own >= 100) t.push('zk3');
-    if (tower >= 100) t.push('zk4');
+    add(t, pulls >= 1 || own > 0, 'zk1');
+    add(t, pulls >= 300, 'zk2');
+    add(t, pulls >= 1000, 'zk5');
+    add(t, own >= 100, 'zk3');
+    add(t, own >= 200, 'zk6');
+    add(t, tower >= 100, 'zk4');
+    add(t, tower >= 200, 'zk7');
     return { found, t, info: `ガチャ ${fmt(pulls)}回・所持 ${own}種・塔 ${tower}階` };
   },
   multiverse() {
     const save = J('oc-multiverse-save-v1'), set = J('oc-multiverse-settings') || {}, board = J('oc-multiverse-sugoroku-v1');
     const found = !!save || !!board;
     const t = [];
-    if (save) t.push('mv1');
+    add(t, !!save, 'mv1');
     const oshi = Array.isArray(set.oshi) ? set.oshi.length : 0;
-    if (oshi > 0) t.push('mv2');
-    if (board && Array.isArray(board.players) && board.players.length > 0) t.push('mv3');
+    add(t, oshi > 0, 'mv2');
+    add(t, oshi >= 5, 'mv5');
+    add(t, board && Array.isArray(board.players) && board.players.length > 0, 'mv3');
     const ev = save && Array.isArray(save.events) ? save.events.length : 0;
-    if (ev >= 200) t.push('mv4');
+    add(t, ev >= 200, 'mv4');
     return { found, t, info: found ? `推し ${oshi}人・出来事 ${ev}件${board ? '・すごろくあり' : ''}` : '' };
   },
   pokapoka() {
     const s = J('pokapoka-railway-save-v1');
     if (!s) return { found: false, t: [] };
-    const st = (s.stations || []).length, goal = n(s.goalIdx), pax = n(s.stats && s.stats.totalPassengers);
+    const st = len(s.stations), tr = len(s.trains), goal = n(s.goalIdx), pax = n(s.stats && s.stats.totalPassengers), money = n(s.money);
     const t = [];
-    if (st >= 1) t.push('pk1');
-    if (goal >= 12) t.push('pk2');
-    if (pax >= 300000) t.push('pk3');
-    if (goal >= 27) t.push('pk4');
-    return { found: true, t, info: `駅 ${st}・目標 ${goal}/27・累計乗客 ${fmt(pax)}人` };
+    add(t, st >= 1, 'pk1');
+    add(t, st >= 10, 'pk5');
+    add(t, goal >= 12, 'pk2');
+    add(t, tr >= 20, 'pk6');
+    add(t, pax >= 300000, 'pk3');
+    add(t, money >= 1e9, 'pk7');
+    add(t, goal >= 27, 'pk4');
+    return { found: true, t, info: `駅 ${st}・列車 ${tr}・目標 ${goal}/27・累計乗客 ${fmt(pax)}人` };
   },
   ekiyomi() {
     const sc = J('ekiyomi-scores') || {};
     const ent = Object.entries(sc);
     if (!ent.length) return { found: false, t: [] };
-    const perfect = ent.filter(([, v]) => v && v.count >= 10).map(([k]) => +k.split('-')[0]);
+    const perfect = new Set(ent.filter(([, v]) => v && v.count >= 10).map(([k]) => +k.split('-')[0]));
     const t = ['ey1'];
-    if (perfect.length) t.push('ey2');
-    if (perfect.some((m) => m >= 2)) t.push('ey3');
-    if (perfect.includes(6)) t.push('ey4');
-    return { found: true, t, info: `記録 ${ent.length}件・全問正解 ${perfect.length}モード` };
+    add(t, perfect.size > 0, 'ey2');
+    add(t, [...perfect].some((m) => m >= 2), 'ey3');
+    add(t, [...perfect].some((m) => m >= 3), 'ey5');
+    add(t, perfect.has(6), 'ey4');
+    add(t, [0, 1, 2, 3, 4, 5, 6].every((m) => perfect.has(m)), 'ey6');
+    return { found: true, t, info: `記録 ${ent.length}件・全問正解 ${perfect.size}/7モード` };
   },
   rpg() {
     const s = J('zenkai-rpg-save-v1');
     if (!s) return { found: false, t: [] };
-    const lv = n(s.lv), st = s.stats || {};
+    const lv = n(s.lv), st = s.stats || {}, visited = len(s.visited), used = len(s.usedChars);
     const t = [];
-    if (lv >= 2) t.push('rp1');
-    if (lv >= 30) t.push('rp2');
-    if (n(st.bossKills) >= 1) t.push('rp3');
-    if (n(st.towerBest) >= 30) t.push('rp4');
-    if (lv >= 100) t.push('rp5');
-    return { found: true, t, info: `Lv${lv}・ボス撃破 ${n(st.bossKills)}・塔 ${n(st.towerBest)}階` };
+    add(t, lv >= 2, 'rp1');
+    add(t, lv >= 30, 'rp2');
+    add(t, n(st.bossKills) >= 1, 'rp3');
+    add(t, n(st.kills) >= 1000, 'rp7');
+    add(t, visited >= 60, 'rp6');
+    add(t, used >= 50, 'rp8');
+    add(t, n(st.towerBest) >= 30, 'rp4');
+    add(t, lv >= 100, 'rp5');
+    return { found: true, t, info: `Lv${lv}・撃破 ${fmt(n(st.kills))}・ボス ${n(st.bossKills)}・塔 ${n(st.towerBest)}階・世界線 ${visited}` };
   },
   feather() {
     const recs = keysWith('sf:best:').map((k) => J(k)).filter(Boolean);
     if (!recs.length) return { found: false, t: [] };
+    const fc = recs.filter((r) => r.fc || r.ap || r.app).length;
     const t = ['sf1'];
-    if (recs.some((r) => r.fc)) t.push('sf2');
-    if (recs.some((r) => r.ap)) t.push('sf3');
-    if (recs.some((r) => r.app)) t.push('sf4');
-    return { found: true, t, info: `記録 ${recs.length}譜面・FC ${recs.filter((r) => r.fc).length}・AP ${recs.filter((r) => r.ap).length}` };
+    add(t, recs.length >= 20, 'sf6');
+    add(t, fc > 0, 'sf2');
+    add(t, recs.some((r) => r.ap || r.app), 'sf3');
+    add(t, fc >= 10, 'sf5');
+    add(t, recs.some((r) => r.app), 'sf4');
+    return { found: true, t, info: `記録 ${recs.length}譜面・FC ${fc}・AP ${recs.filter((r) => r.ap || r.app).length}` };
   },
   at() {
     const s = J('zenkai_kiseki_at_save_v1');
     if (!s) return { found: false, t: [] };
     const recs = Object.values(s.stages || {});
     const normal = recs.filter((r) => r && r.n).length, hard = recs.filter((r) => r && r.h).length, hard3 = recs.filter((r) => r && r.h >= 3).length;
+    const chars = len(s.chars), gacha = n(s.counters && s.counters.gacha);
     const t = ['at1'];
-    if (normal >= 20) t.push('at2');
-    if (hard >= 15) t.push('at3');
-    if (hard3 >= 30) t.push('at4');
-    return { found: true, t, info: `クリア ${normal}・ハード ${hard}（★3 ${hard3}）` };
+    add(t, normal >= 20, 'at2');
+    add(t, gacha >= 300, 'at6');
+    add(t, chars >= 30, 'at5');
+    add(t, hard >= 15, 'at3');
+    add(t, hard3 >= 30, 'at4');
+    return { found: true, t, info: `クリア ${normal}・ハード ${hard}（★3 ${hard3}）・仲間 ${chars}・ガチャ ${fmt(gacha)}回` };
   },
   dungeon() {
     const s = J('ocdungeon_save_v1');
     if (!s) return { found: false, t: [] };
-    const cl = s.cleared || {};
+    const cl = s.cleared || {}, st = s.stats || {}, roster = len(s.roster);
     const t = ['dg1'];
-    if (cl.forest) t.push('dg2');
-    if (cl.trench) t.push('dg3');
-    if (Object.values(cl).some((d) => d && d[6])) t.push('dg4');
-    if (cl.end) t.push('dg5');
-    return { found: true, t, info: `踏破 ${Object.keys(cl).length}ダンジョン・探検 ${n(s.stats && s.stats.runs)}回` };
+    add(t, cl.forest, 'dg2');
+    add(t, roster >= 20, 'dg6');
+    add(t, cl.trench, 'dg3');
+    add(t, n(st.clears) >= 50, 'dg7');
+    add(t, Object.values(cl).some((d) => d && d[6]), 'dg4');
+    add(t, cl.end, 'dg5');
+    return { found: true, t, info: `踏破 ${Object.keys(cl).length}ダンジョン・クリア ${n(st.clears)}回・仲間 ${roster}` };
   },
   cclass() {
     const s = J('ccgacha_save_v1'), q = J('ccgacha_quiz_v1');
-    const pulls = n(s && s.pulls), owned = s ? Object.keys(s.owned || {}).filter((k) => s.owned[k] > 0).length : 0;
+    const pulls = n(s && s.pulls), owned = s ? ownCount(s.owned) : 0;
     const quiz = q && q.best && Object.keys(q.best).length > 0;
     const found = pulls > 0 || !!quiz;
     const t = [];
-    if (pulls >= 1) t.push('cc1');
-    if (pulls >= 200) t.push('cc2');
-    if (quiz) t.push('cc3');
-    if (owned >= 100) t.push('cc4');
+    add(t, pulls >= 1, 'cc1');
+    add(t, pulls >= 200, 'cc2');
+    add(t, quiz, 'cc3');
+    add(t, owned >= 100, 'cc4');
+    add(t, pulls >= 1000, 'cc5');
+    add(t, owned >= 200, 'cc6');
     return { found, t, info: found ? `ガチャ ${fmt(pulls)}回・所持 ${owned}種${quiz ? '・名前当て記録あり' : ''}` : '' };
   },
 };

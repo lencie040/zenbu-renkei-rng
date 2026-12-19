@@ -17,25 +17,26 @@ export const RARITY = [
   { key: 'legendary', name: 'レジェンド', min: 10000, color: '#ffcb3d' },
   { key: 'mythic', name: 'ミシック', min: 100000, color: '#ff5c95' },
   { key: 'exalted', name: '全界級', min: 1000000, color: '#ffffff' },
+  { key: 'transcend', name: '超越級', min: 10000000, color: '#000000' },
 ];
 export const tierOf = (n) => { let t = 0; RARITY.forEach((r, i) => { if (n >= r.min) t = i; }); return t; };
 
 // ---------- 能力（スキル）の種類 ----------
 // 戦闘で使う「称号スキル」。tier（レアリティ段階）で効果量が伸びる
 export const SKILL_TYPES = {
-  strike: { label: '強打', cd: 2, desc: (p) => `攻撃力の${pct(p.mult)}のダメージ` },
-  multi: { label: '連撃', cd: 3, desc: (p) => `攻撃力の${pct(p.mult)}を${p.hits}回` },
-  pierce: { label: '貫通', cd: 3, desc: (p) => `防御を無視して攻撃力の${pct(p.mult)}` },
-  drain: { label: '吸収', cd: 3, desc: (p) => `攻撃力の${pct(p.mult)}を与え、与えた分の${pct(p.ratio)}回復` },
-  heal: { label: '回復', cd: 4, desc: (p) => `最大HPの${pct(p.pct)}回復` },
-  guard: { label: '守護', cd: 4, desc: (p) => `${p.turns}ターン、受けるダメージを${pct(p.pct)}カット` },
-  burn: { label: '炎上', cd: 4, desc: (p) => `攻撃力の${pct(p.mult)}＋${p.turns}ターン相手の最大HPの${pct(p.dot)}ずつ継続ダメージ` },
-  stun: { label: '気絶', cd: 4, desc: (p) => `攻撃力の${pct(p.mult)}＋${pct(p.chance)}の確率で相手の次の行動を封じる` },
-  rage: { label: '強化', cd: 5, desc: (p) => `${p.turns}ターン、攻撃力+${pct(p.up)}` },
-  weaken: { label: '弱体', cd: 4, desc: (p) => `攻撃力の${pct(p.mult)}＋${p.turns}ターン相手の防御-${pct(p.down)}` },
-  execute: { label: '処刑', cd: 3, desc: (p) => `攻撃力の${pct(p.mult)}。相手のHPが35%以下なら2倍` },
-  gamble: { label: '博打', cd: 2, desc: (p) => `攻撃力の${pct(p.min)}〜${pct(p.max)}のランダムダメージ` },
-  counter: { label: '反撃', cd: 4, desc: (p) => `${p.turns}ターン、受けたダメージの${pct(p.pct)}をはね返す` },
+  strike: { label: '強打', cd: 4, desc: (p) => `前方を大きく斬る（攻撃力の${pct(p.mult)}）` },
+  multi: { label: '連撃', cd: 6, desc: (p) => `光弾を${p.hits}発、扇状に撃つ（1発 攻撃力の${pct(p.mult)}）` },
+  pierce: { label: '貫通', cd: 6, desc: (p) => `前方に一直線のビーム。防御無視で攻撃力の${pct(p.mult)}` },
+  drain: { label: '吸収', cd: 7, desc: (p) => `周りの敵に攻撃力の${pct(p.mult)}、与えた分の${pct(p.ratio)}回復` },
+  heal: { label: '回復', cd: 10, desc: (p) => `最大HPの${pct(p.pct)}回復` },
+  guard: { label: '守護', cd: 9, desc: (p) => `${p.turns * 1.5}秒間バリア。受けるダメージ${pct(p.pct)}カット` },
+  burn: { label: '炎上', cd: 8, desc: (p) => `火球を投げて炎の床を作る（${p.turns}秒間 毎秒 最大HPの${pct(p.dot)}）` },
+  stun: { label: '気絶', cd: 9, desc: (p) => `衝撃波（攻撃力の${pct(p.mult)}）。${pct(p.chance)}で敵を1.2秒気絶` },
+  rage: { label: '強化', cd: 12, desc: (p) => `${p.turns * 2}秒間、攻撃力+${pct(p.up)}` },
+  weaken: { label: '弱体', cd: 8, desc: (p) => `呪いの弾（攻撃力の${pct(p.mult)}）。当たると${p.turns * 2}秒間 防御-${pct(p.down)}` },
+  execute: { label: '処刑', cd: 6, desc: (p) => `前方へ突進して斬る（攻撃力の${pct(p.mult)}）。HP35%以下の敵には2倍` },
+  gamble: { label: '博打', cd: 4, desc: (p) => `近くの敵に隕石。攻撃力の${pct(p.min)}〜${pct(p.max)}` },
+  counter: { label: '反撃', cd: 9, desc: (p) => `${p.turns * 1.5}秒間、受けたダメージの${pct(p.pct)}をはね返す` },
 };
 function pct(v) { return Math.round(v * 100) + '%'; }
 
@@ -64,7 +65,7 @@ export const PASSIVES = {
   atk: (v) => `攻撃力+${v}%`,
   def: (v) => `防御力+${v}%`,
   spd: (v) => `素早さ+${v}%`,
-  regen: (v) => `毎ターン最大HPの${v}%回復`,
+  regen: (v) => `毎秒 最大HPの${v / 4}%回復`,
   coin: (v) => `装備中、被りコイン+${v}%`,
 };
 
@@ -129,72 +130,118 @@ const RAW = [
   ['v03', '終焉を告げる者', 750000, 'atk', 'execute', '終焉宣告', { area: 'void', pas: ['crit', 20], d: '物語の最後の1ページ。' }],
   ['v04', '零', 3000000, 'bal', 'pierce', 'ゼロ', { area: 'void', pas: ['atk', 30], d: 'すべてはここから始まり、ここで終わる。' }],
 
-  // --- 連携：重ね太鼓 ---
-  ['kt1', '太鼓デビュー', 20, 'bal', 'multi', 'ドン・カッ', { game: 'kasane', cond: '重ね太鼓を1曲プレイする' }],
-  ['kt2', 'フルコンボの達人', 500, 'atk', 'multi', 'フルコンボ連打', { game: 'kasane', cond: 'いずれかの譜面でフルコンボ以上' }],
-  ['kt3', '段位認定者', 2500, 'tank', 'guard', '段位の構え', { game: 'kasane', cond: '段位道場でいずれかの段位に合格' }],
-  ['kt4', '全良の求道者', 6000, 'spd', 'pierce', '全良一閃', { game: 'kasane', pas: ['crit', 10], cond: 'いずれかの譜面で全良以上' }],
-  ['kt5', '全特良の神', 80000, 'atk', 'multi', '全特良ラッシュ', { game: 'kasane', pas: ['atk', 20], cond: 'いずれかの譜面で全特良' }],
-  // --- 連携：全界軌跡 ---
-  ['zk1', '軌跡の新人', 20, 'bal', 'strike', 'はじめの一歩', { game: 'zukan', cond: '全界軌跡でガチャを1回引く' }],
-  ['zk2', '引き寄せる者', 400, 'bal', 'gamble', '天井突破', { game: 'zukan', cond: 'ガチャを累計300回引く' }],
-  ['zk3', '全界の蒐集家', 4000, 'tank', 'guard', 'コレクション防壁', { game: 'zukan', pas: ['def', 10], cond: '100種類以上のキャラを所持' }],
-  ['zk4', '天を衝く塔主', 30000, 'atk', 'execute', '塔頂の一撃', { game: 'zukan', pas: ['atk', 15], cond: '塔を100階まで突破' }],
-  // --- 連携：オリキャラ多元宇宙 ---
-  ['mv1', '多元宇宙の観測者', 25, 'bal', 'weaken', '世界線ウォッチ', { game: 'multiverse', cond: '多元宇宙を開いて世界を記録する' }],
-  ['mv2', '推し活の民', 150, 'spd', 'rage', '推しへの声援', { game: 'multiverse', cond: '推しキャラを設定する' }],
-  ['mv3', 'すごろく遊戯人', 700, 'bal', 'gamble', 'サイコロ勝負', { game: 'multiverse', cond: 'すごろくを遊ぶ' }],
-  ['mv4', '世界の年代記', 5000, 'tank', 'heal', '年代記の加護', { game: 'multiverse', pas: ['regen', 3], cond: '世界の出来事が200件以上たまる' }],
-  // --- 連携：ぽかぽか鉄道カンパニー ---
-  ['pk1', '新米鉄道員', 20, 'spd', 'strike', '出発進行', { game: 'pokapoka', cond: '駅を1つ建てる' }],
-  ['pk2', '路線網の主', 600, 'tank', 'guard', '複々線', { game: 'pokapoka', cond: '目標を12個達成' }],
-  ['pk3', '乗客30万人の鉄道王', 8000, 'bal', 'multi', '満員電車', { game: 'pokapoka', pas: ['coin', 15], cond: '累計乗客30万人' }],
-  ['pk4', '伝説の鉄道会社', 90000, 'atk', 'pierce', 'リニア特急', { game: 'pokapoka', pas: ['spd', 20], cond: 'すべての目標を達成' }],
-  // --- 連携：駅読みダッシュ ---
-  ['ey1', '駅名ビギナー', 15, 'bal', 'strike', '駅名コール', { game: 'ekiyomi', cond: '駅読みダッシュを1回遊ぶ' }],
-  ['ey2', 'パーフェクト乗車', 250, 'spd', 'multi', '各駅停車', { game: 'ekiyomi', cond: 'いずれかのモードで10問全問正解' }],
-  ['ey3', 'ゲキムズ駅読み', 3500, 'spd', 'stun', '難読駅の呪文', { game: 'ekiyomi', cond: 'ゲキムズ以上のモードで全問正解' }],
-  ['ey4', 'ガチ・ゲキムズ覇者', 60000, 'atk', 'execute', '終着駅', { game: 'ekiyomi', pas: ['crit', 15], cond: 'ガチ・ゲキムズで全問正解' }],
-  // --- 連携：ZENKAI RPG ---
-  ['rp1', '全界の冒険者', 20, 'bal', 'strike', '冒険の一太刀', { game: 'rpg', cond: '冒険を始めてLv2になる' }],
-  ['rp2', '熟練の冒険者', 800, 'atk', 'multi', '熟練の連撃', { game: 'rpg', cond: 'Lv30に到達' }],
-  ['rp3', 'ボスバスター', 1500, 'atk', 'execute', 'ボス討伐', { game: 'rpg', cond: 'ワールドボスを倒す' }],
-  ['rp4', '塔の覇者', 20000, 'tank', 'counter', '試練の塔', { game: 'rpg', pas: ['def', 15], cond: '試練の塔30階を突破' }],
-  ['rp5', '全界の覇者', 200000, 'atk', 'pierce', '覇者の剣', { game: 'rpg', pas: ['atk', 25], cond: 'Lv100に到達' }],
-  // --- 連携：Super Feather ---
-  ['sf1', '羽ばたき初心者', 15, 'spd', 'multi', 'ぱたぱた', { game: 'feather', cond: '1曲遊んで記録を残す' }],
-  ['sf2', '天翔けるフルコンボ', 700, 'spd', 'multi', 'フェザーコンボ', { game: 'feather', cond: 'いずれかの譜面でFULL COMBO' }],
-  ['sf3', 'ALL PERFECT', 8000, 'spd', 'stun', 'パーフェクト・グライド', { game: 'feather', pas: ['spd', 12], cond: 'いずれかの譜面でALL PERFECT' }],
-  ['sf4', 'ALL PERFECT+', 100000, 'atk', 'pierce', '至高の羽', { game: 'feather', pas: ['crit', 18], cond: 'いずれかの譜面でALL PERFECT+' }],
-  // --- 連携：全界軌跡AT ---
-  ['at1', '軌跡の継承者', 20, 'bal', 'strike', '継承の一撃', { game: 'at', cond: '全界軌跡ATを始める' }],
-  ['at2', 'ステージ踏破者', 700, 'bal', 'multi', '踏破の連撃', { game: 'at', cond: '20ステージをクリア' }],
-  ['at3', 'ハード制覇者', 6000, 'atk', 'weaken', 'ハードモード', { game: 'at', pas: ['atk', 10], cond: 'ハードで15ステージをクリア' }],
-  ['at4', '軌跡の極致', 50000, 'tank', 'heal', '軌跡の極光', { game: 'at', pas: ['regen', 5], cond: 'ハードで★3を30ステージ' }],
-  // --- 連携：オリキャラ不思議のダンジョン ---
-  ['dg1', '探検隊見習い', 20, 'bal', 'strike', 'たいあたり', { game: 'dungeon', cond: '探検隊を結成する' }],
-  ['dg2', '森の踏破者', 300, 'spd', 'multi', 'ささやきの連撃', { game: 'dungeon', cond: 'ささやきの森をクリア' }],
-  ['dg3', '深淵の探検家', 5000, 'tank', 'drain', '深海の圧', { game: 'dungeon', pas: ['regen', 3], cond: '深淵の海溝をクリア' }],
-  ['dg4', 'ガチ勢探検家', 25000, 'atk', 'burn', 'ガチの炎', { game: 'dungeon', pas: ['atk', 15], cond: 'Lv6難易度でいずれかのダンジョンをクリア' }],
-  ['dg5', '全界の果てを見た者', 70000, 'bal', 'pierce', '果ての光', { game: 'dungeon', pas: ['crit', 15], cond: '全界の果てをクリア' }],
-  // --- 連携：C組ガチャ ---
-  ['cc1', 'C組の新入生', 15, 'bal', 'gamble', '入学ガチャ', { game: 'cclass', cond: 'C組ガチャを1回引く' }],
-  ['cc2', 'C組の常連', 500, 'bal', 'multi', '十連', { game: 'cclass', cond: '累計200回引く' }],
-  ['cc3', '名前当て名人', 2000, 'spd', 'pierce', '名前当て', { game: 'cclass', cond: '名前当てで記録を残す' }],
-  ['cc4', 'C組名簿マスター', 5000, 'tank', 'guard', '学級名簿', { game: 'cclass', pas: ['coin', 10], cond: '100種類以上のカードを所持' }],
-  // --- 連携：アーティファクト（連携コードで解禁） ---
-  ['qz1', 'クイズ挑戦者', 20, 'bal', 'strike', '早押し', { game: 'quiz', cond: 'クイズに挑戦する' }],
-  ['qz2', '頂上の賢者', 10000, 'bal', 'stun', '頂上問題', { game: 'quiz', pas: ['crit', 12], cond: '頂上（最高難度）まで到達' }],
-  ['ar1', 'アリーナ初陣', 20, 'atk', 'strike', '初陣', { game: 'arena', cond: 'アリーナで戦う' }],
-  ['ar2', 'アリーナ王者', 15000, 'atk', 'execute', '王者の拳', { game: 'arena', pas: ['atk', 15], cond: 'アリーナの頂点に立つ' }],
-  ['pp1', 'プチプラ鑑定士', 50, 'bal', 'weaken', 'プチプラ鑑定', { game: 'petit', only: ['Lencie'], cond: 'プチプラ武器ランクを使う' }],
-  ['pp2', '武器ランクの支配者', 20000, 'atk', 'pierce', 'ランク外の一撃', { game: 'petit', only: ['Lencie'], pas: ['atk', 15], cond: '武器ランクを極める' }],
-  ['tc1', 'デュエリスト', 20, 'bal', 'gamble', 'ドロー！', { game: 'tcg', cond: 'TCGで対戦する' }],
-  ['tc2', 'TCGの覇者', 12000, 'bal', 'multi', 'ターンエンド無し', { game: 'tcg', pas: ['crit', 10], cond: 'TCGでたくさん勝つ' }],
-  ['df1', '大富豪見習い', 20, 'bal', 'gamble', '革命？', { game: 'daifugo', cond: '大富豪を遊ぶ' }],
-  ['df2', '四次元の大富豪', 15000, 'tank', 'counter', '四次元革命', { game: 'daifugo', pas: ['coin', 20], cond: '大富豪で何度も1位になる' }],
-  ['tp1', 'タイピング入門', 15, 'spd', 'multi', 'タタタッ', { game: 'typing', cond: 'タイピングを遊ぶ' }],
-  ['tp2', '駅名タイピング神', 12000, 'spd', 'multi', '神速タイピング', { game: 'typing', pas: ['spd', 15], cond: '高スコアを出す' }],
+  // --- 連携（確率は旧版の100倍レア） ---
+  // 重ね太鼓
+  ['kt1', '太鼓デビュー', 2000, 'bal', 'multi', 'ドン・カッ', { game: 'kasane', cond: '重ね太鼓を1曲プレイする' }],
+  ['kt6', '太鼓の常連', 30000, 'spd', 'multi', '百叩き', { game: 'kasane', cond: '合計100回演奏する' }],
+  ['kt2', 'フルコンボの達人', 50000, 'atk', 'multi', 'フルコンボ連打', { game: 'kasane', cond: 'いずれかの譜面でフルコンボ以上' }],
+  ['kt8', '戦記の勇者', 150000, 'atk', 'strike', '戦記の一撃', { game: 'kasane', cond: '戦記で敵を100体倒す' }],
+  ['kt3', '段位認定者', 250000, 'tank', 'guard', '段位の構え', { game: 'kasane', cond: '段位道場でいずれかの段位に合格' }],
+  ['kt9', 'フルコンボ職人', 400000, 'spd', 'multi', '十連フルコンボ', { game: 'kasane', pas: ['spd', 10], cond: '10譜面以上でフルコンボ以上' }],
+  ['kt4', '全良の求道者', 600000, 'spd', 'pierce', '全良一閃', { game: 'kasane', pas: ['crit', 10], cond: 'いずれかの譜面で全良以上' }],
+  ['kt7', '金の段位', 2000000, 'tank', 'counter', '金色の構え', { game: 'kasane', pas: ['def', 20], cond: 'いずれかの段位で金合格' }],
+  ['kt5', '全特良の神', 8000000, 'atk', 'multi', '全特良ラッシュ', { game: 'kasane', pas: ['atk', 25], cond: 'いずれかの譜面で全特良' }],
+  // 全界軌跡
+  ['zk1', '軌跡の新人', 2000, 'bal', 'strike', 'はじめの一歩', { game: 'zukan', cond: '全界軌跡でガチャを1回引く' }],
+  ['zk2', '引き寄せる者', 40000, 'bal', 'gamble', '天井突破', { game: 'zukan', cond: 'ガチャを累計300回引く' }],
+  ['zk5', 'ガチャの化身', 300000, 'bal', 'gamble', '千連の祈り', { game: 'zukan', pas: ['coin', 10], cond: 'ガチャを累計1000回引く' }],
+  ['zk3', '全界の蒐集家', 400000, 'tank', 'guard', 'コレクション防壁', { game: 'zukan', pas: ['def', 10], cond: '100種類以上のキャラを所持' }],
+  ['zk6', '全界図鑑', 2500000, 'tank', 'heal', '図鑑の加護', { game: 'zukan', pas: ['regen', 4], cond: '200種類以上のキャラを所持' }],
+  ['zk4', '天を衝く塔主', 3000000, 'atk', 'execute', '塔頂の一撃', { game: 'zukan', pas: ['atk', 15], cond: '塔を100階まで突破' }],
+  ['zk7', '塔の頂', 12000000, 'atk', 'pierce', '天頂', { game: 'zukan', pas: ['atk', 30], cond: '塔を200階まで突破' }],
+  // オリキャラ多元宇宙
+  ['mv1', '多元宇宙の観測者', 2500, 'bal', 'weaken', '世界線ウォッチ', { game: 'multiverse', cond: '多元宇宙を開いて世界を記録する' }],
+  ['mv2', '推し活の民', 15000, 'spd', 'rage', '推しへの声援', { game: 'multiverse', cond: '推しキャラを設定する' }],
+  ['mv3', 'すごろく遊戯人', 70000, 'bal', 'gamble', 'サイコロ勝負', { game: 'multiverse', cond: 'すごろくを遊ぶ' }],
+  ['mv5', '箱推し', 120000, 'spd', 'rage', '全員推し', { game: 'multiverse', cond: '推しキャラを5人以上設定する' }],
+  ['mv4', '世界の年代記', 500000, 'tank', 'heal', '年代記の加護', { game: 'multiverse', pas: ['regen', 3], cond: '世界の出来事が200件以上たまる' }],
+  // ぽかぽか鉄道カンパニー
+  ['pk1', '新米鉄道員', 2000, 'spd', 'strike', '出発進行', { game: 'pokapoka', cond: '駅を1つ建てる' }],
+  ['pk5', '駅ネットワーク', 30000, 'bal', 'multi', '乗り換え案内', { game: 'pokapoka', cond: '駅を10個建てる' }],
+  ['pk2', '路線網の主', 60000, 'tank', 'guard', '複々線', { game: 'pokapoka', cond: '目標を12個達成' }],
+  ['pk6', '大車両基地', 250000, 'tank', 'counter', '車両基地', { game: 'pokapoka', cond: '列車を20編成以上走らせる' }],
+  ['pk3', '乗客30万人の鉄道王', 800000, 'bal', 'multi', '満員電車', { game: 'pokapoka', pas: ['coin', 15], cond: '累計乗客30万人' }],
+  ['pk7', '億万長者の鉄道会社', 1500000, 'bal', 'gamble', '株主総会', { game: 'pokapoka', pas: ['coin', 25], cond: '資金10億円以上' }],
+  ['pk4', '伝説の鉄道会社', 9000000, 'atk', 'pierce', 'リニア特急', { game: 'pokapoka', pas: ['spd', 20], cond: 'すべての目標を達成' }],
+  // 駅読みダッシュ
+  ['ey1', '駅名ビギナー', 1500, 'bal', 'strike', '駅名コール', { game: 'ekiyomi', cond: '駅読みダッシュを1回遊ぶ' }],
+  ['ey2', 'パーフェクト乗車', 25000, 'spd', 'multi', '各駅停車', { game: 'ekiyomi', cond: 'いずれかのモードで10問全問正解' }],
+  ['ey3', 'ゲキムズ駅読み', 350000, 'spd', 'stun', '難読駅の呪文', { game: 'ekiyomi', cond: 'ゲキムズ以上のモードで全問正解' }],
+  ['ey5', 'ヘル駅読み', 1200000, 'atk', 'burn', '地獄の駅名', { game: 'ekiyomi', pas: ['atk', 15], cond: 'ヘルで全問正解' }],
+  ['ey4', 'ガチ・ゲキムズ覇者', 6000000, 'atk', 'execute', '終着駅', { game: 'ekiyomi', pas: ['crit', 15], cond: 'ガチ・ゲキムズで全問正解' }],
+  ['ey6', '全駅制覇', 15000000, 'spd', 'pierce', '全線踏破', { game: 'ekiyomi', pas: ['spd', 30], cond: '全7モードで全問正解' }],
+  // ZENKAI RPG
+  ['rp1', '全界の冒険者', 2000, 'bal', 'strike', '冒険の一太刀', { game: 'rpg', cond: '冒険を始めてLv2になる' }],
+  ['rp2', '熟練の冒険者', 80000, 'atk', 'multi', '熟練の連撃', { game: 'rpg', cond: 'Lv30に到達' }],
+  ['rp3', 'ボスバスター', 150000, 'atk', 'execute', 'ボス討伐', { game: 'rpg', cond: 'ワールドボスを倒す' }],
+  ['rp7', '魔物キラー', 400000, 'atk', 'multi', '千体斬り', { game: 'rpg', pas: ['atk', 10], cond: '魔物を1000体倒す' }],
+  ['rp6', '多元宇宙の旅人', 600000, 'spd', 'pierce', '星渡り', { game: 'rpg', pas: ['spd', 15], cond: '60の世界線を訪れる' }],
+  ['rp8', 'みんな推し', 900000, 'bal', 'heal', '着せ替え', { game: 'rpg', pas: ['regen', 3], cond: '50人のキャラで遊ぶ' }],
+  ['rp4', '塔の覇者', 2000000, 'tank', 'counter', '試練の塔', { game: 'rpg', pas: ['def', 15], cond: '試練の塔30階を突破' }],
+  ['rp5', '全界の覇者', 20000000, 'atk', 'pierce', '覇者の剣', { game: 'rpg', pas: ['atk', 30], cond: 'Lv100に到達' }],
+  // Super Feather
+  ['sf1', '羽ばたき初心者', 1500, 'spd', 'multi', 'ぱたぱた', { game: 'feather', cond: '1曲遊んで記録を残す' }],
+  ['sf6', '羽ばたき常連', 40000, 'spd', 'rage', '大空の常連', { game: 'feather', cond: '20譜面以上で記録を残す' }],
+  ['sf2', '天翔けるフルコンボ', 70000, 'spd', 'multi', 'フェザーコンボ', { game: 'feather', cond: 'いずれかの譜面でFULL COMBO' }],
+  ['sf3', 'ALL PERFECT', 800000, 'spd', 'stun', 'パーフェクト・グライド', { game: 'feather', pas: ['spd', 12], cond: 'いずれかの譜面でALL PERFECT' }],
+  ['sf5', '十の翼', 900000, 'spd', 'multi', '十連フェザー', { game: 'feather', pas: ['crit', 10], cond: '10譜面以上でFULL COMBO' }],
+  ['sf4', 'ALL PERFECT+', 10000000, 'atk', 'pierce', '至高の羽', { game: 'feather', pas: ['crit', 20], cond: 'いずれかの譜面でALL PERFECT+' }],
+  // 全界軌跡AT
+  ['at1', '軌跡の継承者', 2000, 'bal', 'strike', '継承の一撃', { game: 'at', cond: '全界軌跡ATを始める' }],
+  ['at2', 'ステージ踏破者', 70000, 'bal', 'multi', '踏破の連撃', { game: 'at', cond: '20ステージをクリア' }],
+  ['at6', '軌跡の祈り手', 150000, 'bal', 'gamble', '虹の祈り', { game: 'at', cond: 'ガチャを累計300回引く' }],
+  ['at5', '仲間30人', 200000, 'tank', 'guard', '仲間の盾', { game: 'at', cond: '30人以上のキャラを仲間にする' }],
+  ['at3', 'ハード制覇者', 600000, 'atk', 'weaken', 'ハードモード', { game: 'at', pas: ['atk', 10], cond: 'ハードで15ステージをクリア' }],
+  ['at4', '軌跡の極致', 5000000, 'tank', 'heal', '軌跡の極光', { game: 'at', pas: ['regen', 5], cond: 'ハードで★3を30ステージ' }],
+  // オリキャラ不思議のダンジョン
+  ['dg1', '探検隊見習い', 2000, 'bal', 'strike', 'たいあたり', { game: 'dungeon', cond: '探検隊を結成する' }],
+  ['dg2', '森の踏破者', 30000, 'spd', 'multi', 'ささやきの連撃', { game: 'dungeon', cond: 'ささやきの森をクリア' }],
+  ['dg6', '大所帯の探検隊', 250000, 'tank', 'guard', '隊列', { game: 'dungeon', cond: '仲間を20人以上集める' }],
+  ['dg3', '深淵の探検家', 500000, 'tank', 'drain', '深海の圧', { game: 'dungeon', pas: ['regen', 3], cond: '深淵の海溝をクリア' }],
+  ['dg7', '熟練探検家', 700000, 'bal', 'multi', '踏破の記録', { game: 'dungeon', pas: ['crit', 8], cond: 'ダンジョンを50回クリア' }],
+  ['dg4', 'ガチ勢探検家', 2500000, 'atk', 'burn', 'ガチの炎', { game: 'dungeon', pas: ['atk', 15], cond: 'Lv6難易度でいずれかのダンジョンをクリア' }],
+  ['dg5', '全界の果てを見た者', 7000000, 'bal', 'pierce', '果ての光', { game: 'dungeon', pas: ['crit', 15], cond: '全界の果てをクリア' }],
+  // C組ガチャ
+  ['cc1', 'C組の新入生', 1500, 'bal', 'gamble', '入学ガチャ', { game: 'cclass', cond: 'C組ガチャを1回引く' }],
+  ['cc2', 'C組の常連', 50000, 'bal', 'multi', '十連', { game: 'cclass', cond: '累計200回引く' }],
+  ['cc3', '名前当て名人', 200000, 'spd', 'pierce', '名前当て', { game: 'cclass', cond: '名前当てで記録を残す' }],
+  ['cc4', 'C組名簿マスター', 500000, 'tank', 'guard', '学級名簿', { game: 'cclass', pas: ['coin', 10], cond: '100種類以上のカードを所持' }],
+  ['cc5', 'C組ガチャ廃人', 900000, 'bal', 'gamble', '千連', { game: 'cclass', pas: ['coin', 15], cond: '累計1000回引く' }],
+  ['cc6', 'C組完全名簿', 3000000, 'tank', 'counter', '卒業アルバム', { game: 'cclass', pas: ['def', 20], cond: '200種類以上のカードを所持' }],
+  // オリキャラ頂上クイズ（連携コード）
+  ['qz1', 'クイズ挑戦者', 2000, 'bal', 'strike', '早押し', { game: 'quiz', cond: 'クイズに1回挑戦する' }],
+  ['qz3', '壱の突破者', 20000, 'bal', 'multi', '連続正解', { game: 'quiz', cond: 'コース壱をクリア' }],
+  ['qz6', 'クイズ常連', 60000, 'spd', 'rage', '早押しの勘', { game: 'quiz', cond: '30回挑戦する' }],
+  ['qz4', '参の突破者', 120000, 'spd', 'stun', '引っかけ問題', { game: 'quiz', cond: 'コース参をクリア' }],
+  ['qz5', '陸の突破者', 400000, 'atk', 'weaken', '踏み込んだ問題', { game: 'quiz', pas: ['crit', 8], cond: 'コース陸をクリア' }],
+  ['qz2', '頂上の賢者', 1000000, 'bal', 'stun', '頂上問題', { game: 'quiz', pas: ['crit', 12], cond: '最終コース捌をクリア' }],
+  // 全界アリーナ（連携コード）
+  ['ar1', 'アリーナ初陣', 2000, 'atk', 'strike', '初陣', { game: 'arena', cond: 'アリーナで1回戦う' }],
+  ['ar3', 'アリーナ常連', 80000, 'atk', 'multi', '百勝の拳', { game: 'arena', cond: '累計100勝' }],
+  ['ar5', 'アリーナのガチャ師', 100000, 'bal', 'gamble', '召喚陣', { game: 'arena', cond: 'ガチャを累計300回引く' }],
+  ['ar4', 'ボスハンター', 150000, 'atk', 'execute', 'ボス狩り', { game: 'arena', cond: 'ボスを20体倒す' }],
+  ['ar6', 'アリーナの塔主', 600000, 'tank', 'counter', '塔の守り', { game: 'arena', pas: ['def', 12], cond: '塔で30階に到達' }],
+  ['ar2', 'アリーナ王者', 1500000, 'atk', 'execute', '王者の拳', { game: 'arena', pas: ['atk', 15], cond: 'すべてのステージをクリア' }],
+  // プチプラ武器ランク（Lencie専用・連携コード）
+  ['pp1', 'プチプラ鑑定士', 5000, 'bal', 'weaken', 'プチプラ鑑定', { game: 'petit', only: ['Lencie'], cond: 'プチプラ武器ランクを開く' }],
+  ['pp3', '武器コレクター', 200000, 'atk', 'multi', '武器庫', { game: 'petit', only: ['Lencie'], cond: '武器を30個以上所持' }],
+  ['pp2', '武器ランクの支配者', 2000000, 'atk', 'pierce', 'ランク外の一撃', { game: 'petit', only: ['Lencie'], pas: ['atk', 20], cond: '武器の8割以上を所持' }],
+  // オリキャラTCG（連携コード）
+  ['tc1', 'デュエリスト', 2000, 'bal', 'gamble', 'ドロー！', { game: 'tcg', cond: 'TCGで1回対戦する' }],
+  ['tc3', 'パック開封師', 60000, 'bal', 'gamble', '開封の儀', { game: 'tcg', cond: 'パックを50個開ける' }],
+  ['tc4', 'カードコレクター', 300000, 'tank', 'guard', 'バインダー', { game: 'tcg', pas: ['def', 10], cond: '100種類以上のカードを所持' }],
+  ['tc5', 'デュエル皆勤', 500000, 'spd', 'rage', '皆勤賞', { game: 'tcg', cond: '100回対戦する' }],
+  ['tc2', 'TCGの覇者', 1200000, 'bal', 'multi', 'ターンエンド無し', { game: 'tcg', pas: ['crit', 10], cond: '累計50勝' }],
+  // 四次元大富豪（連携コード）
+  ['df1', '大富豪見習い', 2000, 'bal', 'gamble', '革命？', { game: 'daifugo', cond: '大富豪を1回遊ぶ（これからカウント）' }],
+  ['df3', '初あがり', 20000, 'spd', 'strike', 'あがり', { game: 'daifugo', cond: '1回勝つ' }],
+  ['df4', '時間崩壊の目撃者', 200000, 'bal', 'weaken', '時間崩壊', { game: 'daifugo', cond: '時間崩壊が起きた試合を最後まで遊ぶ' }],
+  ['df2', '四次元の大富豪', 1500000, 'tank', 'counter', '四次元革命', { game: 'daifugo', pas: ['coin', 20], cond: '10回勝つ' }],
+  // 星陽駅名タイピング（連携コード）
+  ['tp1', 'タイピング入門', 1500, 'spd', 'multi', 'タタタッ', { game: 'typing', cond: '1回遊ぶ（これからカウント）' }],
+  ['tp4', 'タイピング常連', 80000, 'spd', 'rage', '毎日打鍵', { game: 'typing', cond: '50回遊ぶ' }],
+  ['tp3', 'A級運転士', 150000, 'spd', 'multi', '定刻運行', { game: 'typing', cond: 'ランクAを取る' }],
+  ['tp2', '駅名タイピング神', 1200000, 'spd', 'multi', '神速タイピング', { game: 'typing', pas: ['spd', 15], cond: 'ランクSを取る' }],
 ];
 
 export const TITLES = RAW.map(([id, name, n, shape, skill, skillName, x = {}]) => {
