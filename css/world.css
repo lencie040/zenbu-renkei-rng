@@ -22,7 +22,7 @@ html, body { height: 100%; overflow: hidden; }
 .tabs button i { width: 22px; height: 22px; }
 
 /* メニューの中身：画面の上に重なるパネル */
-#main { position: absolute; z-index: 15; left: calc(92px + env(safe-area-inset-left)); top: calc(58px + env(safe-area-inset-top)); bottom: 14px; width: min(760px, calc(100% - 110px));
+#main { position: absolute; z-index: 15; left: calc(92px + env(safe-area-inset-left)); top: calc(58px + env(safe-area-inset-top)); bottom: 14px; right: calc(14px + env(safe-area-inset-right)); width: auto; max-width: none;
   padding: 16px 18px 28px; margin: 0; overflow: auto; overscroll-behavior: contain; border-radius: 20px;
   background: linear-gradient(170deg, #0b1733f4, #040b1ef2); border: 1px solid #b4dcff40; box-shadow: 0 20px 60px #000a; animation: panelIn .22s ease-out; }
 #main[hidden] { display: none; }

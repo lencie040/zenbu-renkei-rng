@@ -1,7 +1,8 @@
 // マップごとのマルチプレイ部屋（PeerJS の公開仲介サーバーで見つけ、あとはブラウザ同士で直接つなぐ）
 // その部屋に最初に入った人がホスト。ほかの人はホストにつなぎ、ホストが全員にメッセージを中継する。
 // ホストが抜けたら、残った人のだれかが新しいホストになる。
-const PREFIX = 'zrng-field-v2-';
+// 手元（localhost など）で試すときは、公開サイトの人と混ざらないよう別の部屋にする
+const PREFIX = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'zrng-field-dev-' : 'zrng-field-v2-';
 const MAX_PEERS = 8;
 
 export class FieldNet {
