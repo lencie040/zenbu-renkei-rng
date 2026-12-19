@@ -2,20 +2,20 @@
 import {
   USERS, RARITY, TITLES, TITLE, GAMES, GAME, AREAS, AREA, TREE, NODE, POTIONS, ROMAN,
   SKILL_TYPES, PASSIVES, SHAPES, titleStats, dupCoins, BASE_ROLL_TIME, skillParams,
-} from './data.js?v=1.6.3';
+} from './data.js?v=1.7.0';
 import { refreshLevels } from './achievements.js';
 import { journal } from './journal.js';
 import { medal } from './festival.js';
-import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.6.3';
-import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.6.3';
-import { FieldNet } from './field/net.js?v=1.6.3';
-import { MAPS, HUB, ARENA, portalPos, arrivePos } from './field/maps.js?v=1.6.3';
-import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS } from './yarikomi.js?v=1.6.3';
+import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.7.0';
+import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.7.0';
+import { FieldNet } from './field/net.js?v=1.7.0';
+import { MAPS, HUB, ARENA, portalPos, arrivePos } from './field/maps.js?v=1.7.0';
+import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS } from './yarikomi.js?v=1.7.0';
 
-import { crest, scatter, initArt, icon } from './astral.js?v=1.6.3';
-import { sealCanvas } from './seal.js?v=1.6.3';
+import { crest, scatter, initArt, icon } from './astral.js?v=1.7.0';
+import { sealCanvas } from './seal.js?v=1.7.0';
 initArt();
-const VERSION = '1.6.3';
+const VERSION = '1.7.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1348,7 +1348,7 @@ async function setAvatar(file) {
 
 // ================= はじめ =================
 // 手元での確認用（公開サイトでは無効）
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__zrngDev = { enterMap, get FW() { return FW; }, get SV() { return SV; }, show, rescan, refreshMe, playPendingSeal, openTitle, renderTitles, doRoll };
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__zrngDev = { enterMap, get FW() { return FW; }, get SV() { return SV; }, show, rescan, refreshMe, playPendingSeal, openTitle, renderTitles, doRoll, pick };
 (function boot() {
   let sess = null;
   try { sess = localStorage.getItem(SESSION_KEY); } catch { /* */ }

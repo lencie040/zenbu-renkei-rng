@@ -1,7 +1,7 @@
 // 連携：ほかのゲームの保存データを読んで、抽選に加える称号を決める
 // lencie040.github.io 上のゲームは同じドメインなので localStorage をそのまま読める。
 // claude.ai のアーティファクトは別ドメインなので「連携コード」で受け取る。
-import { TITLES, GAME } from './data.js?v=1.6.3';
+import { TITLES, GAME } from './data.js?v=1.7.0';
 import { fullMarks } from './achievements.js';
 
 const drumTitles = TITLES.filter(t => t.game === 'kasane' && t.stars);
@@ -36,6 +36,11 @@ export const SCANNERS = {
     add(t, Object.values(dan).includes('gold'), 'kt7');
     add(t, has(['zentoku']), 'kt5');
     for (const title of drumTitles) add(t, marks.highest >= title.stars, title.id);
+    add(t, plays >= 500, 'kt15');
+    add(t, fc >= 50, 'kt16');
+    add(t, marks.perfect >= 10, 'kt17');
+    add(t, marks.perfect >= 30, 'kt18');
+    add(t, n(senki.kills) >= 1000, 'kt19');
     // 全良以上の譜面ID（封印級の解放条件で、特定の曲を見るのに使う）
     const zen = Object.keys(best).filter((uid) => ['zenryo', 'zentoku'].includes(best[uid]?.crown));
     return { found, t, ...marks, zen, info: found ? `演奏 ${fmt(plays)}回・フルコンボ以上 ${fc}譜面・段位 ${Object.keys(dan).length}・戦記 ${fmt(n(senki.kills))}体` : '' };
@@ -53,6 +58,9 @@ export const SCANNERS = {
     add(t, own >= 200, 'zk6');
     add(t, tower >= 100, 'zk4');
     add(t, tower >= 200, 'zk7');
+    add(t, own >= 50, 'zk8');
+    add(t, tower >= 50, 'zk9');
+    add(t, pulls >= 3000, 'zk10');
     return { found, t, info: `ガチャ ${fmt(pulls)}回・所持 ${own}種・塔 ${tower}階` };
   },
   multiverse() {
@@ -66,6 +74,9 @@ export const SCANNERS = {
     add(t, board && Array.isArray(board.players) && board.players.length > 0, 'mv3');
     const ev = save && Array.isArray(save.events) ? save.events.length : 0;
     add(t, ev >= 200, 'mv4');
+    add(t, oshi >= 3, 'mv6');
+    add(t, ev >= 50, 'mv7');
+    add(t, ev >= 1000, 'mv8');
     return { found, t, info: found ? `推し ${oshi}人・出来事 ${ev}件${board ? '・すごろくあり' : ''}` : '' };
   },
   pokapoka() {
@@ -81,6 +92,10 @@ export const SCANNERS = {
     add(t, money >= 1e9, 'pk7');
     add(t, goal >= 27, 'pk4');
     add(t, pax >= 1000000, 'pk8');
+    add(t, st >= 25, 'pk9');
+    add(t, tr >= 50, 'pk10');
+    add(t, pax >= 100000, 'pk11');
+    add(t, money >= 1e8, 'pk12');
     return { found: true, t, info: `駅 ${st}・列車 ${tr}・目標 ${goal}/27・累計乗客 ${fmt(pax)}人` };
   },
   ekiyomi() {
@@ -94,6 +109,8 @@ export const SCANNERS = {
     add(t, [...perfect].some((m) => m >= 3), 'ey5');
     add(t, perfect.has(6), 'ey4');
     add(t, [0, 1, 2, 3, 4, 5, 6].every((m) => perfect.has(m)), 'ey6');
+    add(t, ent.length >= 10, 'ey7');
+    add(t, perfect.size >= 5, 'ey8');
     return { found: true, t, info: `記録 ${ent.length}件・全問正解 ${perfect.size}/7モード` };
   },
   rpg() {
@@ -110,6 +127,10 @@ export const SCANNERS = {
     add(t, n(st.towerBest) >= 30, 'rp4');
     add(t, lv >= 100, 'rp5');
     add(t, n(st.bossKills) >= 50, 'rp9');
+    add(t, lv >= 60, 'rp10');
+    add(t, n(st.kills) >= 5000, 'rp11');
+    add(t, n(st.bossKills) >= 10, 'rp12');
+    add(t, n(st.towerBest) >= 10, 'rp13');
     return { found: true, t, info: `Lv${lv}・撃破 ${fmt(n(st.kills))}・ボス ${n(st.bossKills)}・塔 ${n(st.towerBest)}階・世界線 ${visited}` };
   },
   feather() {
@@ -123,6 +144,9 @@ export const SCANNERS = {
     add(t, fc >= 10, 'sf5');
     add(t, recs.some((r) => r.app), 'sf4');
     add(t, recs.filter(r => r.ap || r.app).length >= 5, 'sf7');
+    add(t, recs.length >= 10, 'sf8');
+    add(t, fc >= 5, 'sf9');
+    add(t, recs.filter(r => r.ap || r.app).length >= 3, 'sf10');
     return { found: true, t, info: `記録 ${recs.length}譜面・FC ${fc}・AP ${recs.filter((r) => r.ap || r.app).length}` };
   },
   at() {
@@ -137,6 +161,9 @@ export const SCANNERS = {
     add(t, chars >= 30, 'at5');
     add(t, hard >= 15, 'at3');
     add(t, hard3 >= 30, 'at4');
+    add(t, normal >= 10, 'at7');
+    add(t, chars >= 15, 'at8');
+    add(t, gacha >= 100, 'at9');
     return { found: true, t, info: `クリア ${normal}・ハード ${hard}（★3 ${hard3}）・仲間 ${chars}・ガチャ ${fmt(gacha)}回` };
   },
   dungeon() {
@@ -151,6 +178,9 @@ export const SCANNERS = {
     add(t, Object.values(cl).some((d) => d && d[6]), 'dg4');
     add(t, cl.end, 'dg5');
     add(t, n(st.clears) >= 100, 'dg8');
+    add(t, n(st.clears) >= 10, 'dg9');
+    add(t, roster >= 10, 'dg10');
+    add(t, Object.values(cl).filter(Boolean).length >= 3, 'dg11');
     return { found: true, t, info: `踏破 ${Object.keys(cl).length}ダンジョン・クリア ${n(st.clears)}回・仲間 ${roster}` };
   },
   cclass() {
@@ -165,6 +195,9 @@ export const SCANNERS = {
     add(t, owned >= 100, 'cc4');
     add(t, pulls >= 1000, 'cc5');
     add(t, owned >= 200, 'cc6');
+    add(t, pulls >= 500, 'cc7');
+    add(t, owned >= 50, 'cc8');
+    add(t, pulls >= 3000, 'cc9');
     return { found, t, info: found ? `ガチャ ${fmt(pulls)}回・所持 ${owned}種${quiz ? '・名前当て記録あり' : ''}` : '' };
   },
 };
