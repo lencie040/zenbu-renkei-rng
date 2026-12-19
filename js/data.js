@@ -561,7 +561,7 @@ export const POTIONS = {
   haste: { name: '俊足ポーション', icon: '💨', color: '#9ef0ff', need: 'pbat', stat: 'spd', tiers: [{ v: 0.2, min: 3 }, { v: 0.35, min: 4 }, { v: 0.6, min: 5 }], fmt: (v) => `素早さ ${potPct(v)}` },
   regen: { name: '再生ポーション', icon: '🌿', color: '#7be38f', need: 'pbat', stat: 'regen', tiers: [{ v: 0.04, min: 3 }, { v: 0.08, min: 4 }, { v: 0.12, min: 5 }], fmt: (v) => `毎秒 最大HPの ${Math.round(v * 25)}% 回復` },
   heal: { name: '回復ポーション', icon: '🩹', color: '#ff9ecb', need: 'pbat', instant: true, tiers: [{ v: 0.3 }, { v: 0.6 }, { v: 1 }], fmt: (v) => `その場で HP ${Math.round(v * 100)}% 回復` },
-  once: { name: '幸運の一投', icon: '🎲', color: '#e3a6ff', need: 'pmagic', charge: true, tiers: [{ v: 5, n: 1 }, { v: 10, n: 1 }, { v: 25, n: 1 }], fmt: (v) => `次の1回のロール Luck ×${v}` },
+  once: { name: '幸運の一投', icon: '🎲', color: '#e3a6ff', need: 'pmagic', charge: true, tiers: [{ v: 100, n: 1 }, { v: 1000, n: 1 }, { v: 10000, n: 1 }], fmt: (v) => `次の1回のロール Luck ×${v.toLocaleString('ja-JP')}` },
   gold: { name: '黄金の一投', icon: '💰', color: '#ffd76a', need: 'pmagic', charge: true, tiers: [{ v: 5, n: 5 }, { v: 10, n: 5 }, { v: 20, n: 5 }], fmt: (v) => `次の5回のロール コイン ×${v}` },
 };
 export const ROMAN = ['I', 'II', 'III'];

@@ -1,5 +1,5 @@
 // 戦闘データ（称号・敵のステータス）。実際の戦闘は js/action/ の3Dアクション
-import { TITLE, SHAPES, titleStats, skillParams, SKILL_TYPES, tierOf, powerOf } from './data.js?v=1.9.1';
+import { TITLE, SHAPES, titleStats, skillParams, SKILL_TYPES, tierOf, powerOf } from './data.js?v=1.9.2';
 
 // プレイヤーの戦闘データ（装備中の称号から作る）
 // bonus: スキルツリーの {hp, atk, def}（割合）
