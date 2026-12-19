@@ -195,3 +195,20 @@ dialog[open] {animation:openPrize .28s cubic-bezier(.22,.85,.29,1.08)}
 .ydone {font-size:.75rem;color:#7ee08a;font-weight:700;white-space:nowrap}
 .ybonus {display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;font-size:.85rem}
 .mstar {font-style:normal;color:#ffd75e;letter-spacing:-1px}
+
+/* v1.11 ログインボーナス・討伐図鑑 */
+.login-days {display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.lday {display:grid;gap:2px;justify-items:center;padding:8px 4px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);text-align:center}
+.lday small {color:var(--muted,#9aa3c7);font-size:.68rem}
+.lday b {font-size:.8rem;color:var(--gold,#ffcb3d)}
+.lday.got {opacity:.5}
+.lday.now {border-color:#ffcf68;box-shadow:0 0 12px #ffcb3d55;opacity:1}
+details.beast {border-radius:12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);margin-top:6px}
+details.beast summary {display:flex;justify-content:space-between;align-items:center;padding:9px 12px;cursor:pointer;border-left:3px solid var(--zone,#7ee08a);border-radius:12px}
+details.beast summary span {color:var(--gold,#ffcb3d);font-size:.85rem}
+details.beast ul {list-style:none;margin:0;padding:4px 10px 10px;display:grid;gap:4px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+details.beast li {display:grid;grid-template-columns:1fr auto;gap:0 8px;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.03)}
+details.beast li small {grid-column:1/-1;color:var(--muted,#9aa3c7);font-size:.72rem}
+details.beast li.unknown span:first-child {color:var(--muted,#9aa3c7)}
+details.beast .bst {color:var(--gold,#ffcb3d);letter-spacing:1px}
+@media (max-width:520px){.login-days{grid-template-columns:repeat(4,1fr)}}

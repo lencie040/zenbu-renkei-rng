@@ -2,20 +2,21 @@
 import {
   USERS, RARITY, TITLES, TITLE, GAMES, GAME, AREAS, AREA, TREE, NODE, POTIONS, ROMAN,
   SKILL_TYPES, PASSIVES, SHAPES, titleStats, dupCoins, BASE_ROLL_TIME, skillParams,
-} from './data.js?v=1.10.0';
+} from './data.js?v=1.11.0';
 import { refreshLevels } from './achievements.js';
 import { journal } from './journal.js';
 import { medal } from './festival.js';
-import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.10.0';
-import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.10.0';
-import { FieldNet } from './field/net.js?v=1.10.0';
-import { MAPS, HUB, ARENA, portalPos, arrivePos } from './field/maps.js?v=1.10.0';
-import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS } from './yarikomi.js?v=1.10.0';
+import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.11.0';
+import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.11.0';
+import { FieldNet } from './field/net.js?v=1.11.0';
+import { MAPS, HUB, ARENA, portalPos, arrivePos } from './field/maps.js?v=1.11.0';
+import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS,
+  weekOf, weeklyFor, weeklyOf, WEEKLY_BONUS, WEEKLY_POTION, LOGIN, BEASTS, BEAST_AT, BOSS_AT, BEAST_RANK, BEAST_COIN, BEAST_STAT, BEAST_MAX, beastStar, beastStars, beastPrize } from './yarikomi.js?v=1.11.0';
 
-import { crest, scatter, initArt, icon } from './astral.js?v=1.10.0';
-import { sealCanvas } from './seal.js?v=1.10.0';
+import { crest, scatter, initArt, icon } from './astral.js?v=1.11.0';
+import { sealCanvas } from './seal.js?v=1.11.0';
 initArt();
-const VERSION = '1.10.0';
+const VERSION = '1.11.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -126,7 +127,7 @@ function pool(area = SV.area) {
 function potionTierMax() { return has('p3') ? 3 : has('p2') ? 2 : has('p1') ? 1 : 0; }
 function myFighter() {
   const ids = [SV.equip[0] || 'b01', has('sub') && !TITLE[SV.equip[1]]?.sealed ? SV.equip[1] : null].filter(Boolean);
-  const m = starOf(SV.inv[ids[0]]) * STAR_BONUS; // メイン称号の熟練度★
+  const m = starOf(SV.inv[ids[0]]) * STAR_BONUS + beastStars(SV) * BEAST_STAT; // メイン称号の熟練度★と討伐図鑑の★
   return playerFighter(dispName(USER), ids, {
     hp: treeSum('hp') + m + potStat('hp'), atk: treeSum('atk') + m + potStat('atk'), def: treeSum('def') + m + potStat('def'),
     spd: treeSum('spd') + potStat('spd'), crit: treeSum('crit') + potStat('crit'), critMul: treeSum('critMul'), regen: treeSum('regen') + potStat('regen'),
@@ -245,6 +246,7 @@ function start(user) {
   handleHashLink();
   loadAvatar(); applyHide(); updateHeader(); renderRoll(); show('roll');
   enterMap(SV.map || HUB);
+  loginBonus();
   setTimeout(playPendingSeal, 1500); // 前回、裏で出た封印級の演出
   clearInterval(buffTimer); buffTimer = setInterval(tickBuffs, 1000);
   if (has('auto') && SV.settings.auto) { autoOn = true; setTimeout(() => { if (autoOn) doRoll(); }, 900); }
@@ -377,6 +379,7 @@ function tickBuffs() {
   renderBuffs();
   if (SV.buffs.length !== before) { updateHeader(); refreshMe(); toast('ポーションの効果が切れました'); if (currentTab === 'potion') renderPotions(); }
   else if (currentTab === 'potion') renderActiveBuffs();
+  if (!PAUSED && SV.login?.day !== today()) loginBonus(); // 開いたまま日付が変わったとき
   // 貯金箱：1分ごとに所持コインの 0.2%（最大 2万）
   if (has('bank')) {
     const now = Date.now();
@@ -799,7 +802,7 @@ const CID = Math.random().toString(36).slice(2, 10);
 const PVP_DMG = 0.1; // 対人戦は長めに遊べるよう与ダメージを下げる
 const worldRoot = $('#arena');
 let FMOD = null, FW = null, entering = null, AVATAR = null, lockToastT = 0;
-const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.10.0'), import('./action/sim.js?v=1.10.0')])
+const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.11.0'), import('./action/sim.js?v=1.11.0')])
   .then(([v, s]) => ({ ...v, ...s })).catch((e) => { FMOD = null; throw e; }));
 const mapOpen = (id) => { const m = MAPS[id]; return !!m && (m.kind === 'hub' || m.kind === 'arena' || areaOpen(m.area)); };
 const multiOn = () => SV.settings.multi !== false;
@@ -995,6 +998,7 @@ function foeReward(u) {
   const A = AREA[FW.map.area], m = u.m || A.m0, idx = AREAS.indexOf(A);
   let coins = u.boss ? Math.round(8 * Math.pow(m, 1.6) * 2) : Math.max(1, Math.round(2.5 * Math.pow(m, 1.5)));
   SV.kills[A.id] = (SV.kills[A.id] || 0) + 1;
+  const bt = beastKill(u.name, A, !!u.boss);
   let note = '';
   if (u.boss) {
     if ((SV.pve[A.id] || 0) < 10) { SV.pve[A.id] = 10; coins *= 3; note = '初討伐ボーナス ×3！'; }
@@ -1002,14 +1006,29 @@ function foeReward(u) {
     if (u.owner === CID) FW.bossT = 45;
   } else SV.pve[A.id] = Math.max(SV.pve[A.id] || 0, Math.min(9, Math.floor(SV.kills[A.id] / 12)));
   track('pve');
-  coins = Math.round(coins * (1 + treeSum('killCoin')) * (u.boss && has('bossHunt') ? 2 : 1));
+  coins = Math.round(coins * (1 + treeSum('killCoin') + beastStars(SV) * BEAST_COIN) * (u.boss && has('bossHunt') ? 2 : 1));
   SV.coins += coins; earn(coins);
   const bh = u.boss && has('bossHunt');
   const pot = dropPotion(u.boss ? (bh ? 0.85 : 0.55) : 0.04, idx + (bh ? 2 : 0));
   FW.view.float?.(u, `+${fmt(coins)}🪙`, 'coin');
   if (u.boss) { toast(`👑 <b>${esc(u.name)}</b> を倒した！ 🪙+${fmt(coins)}${pot ? '　' + potionLabel(pot) : ''}${note ? '<br>' + note : ''}`, A.accent); sfx.win(); }
   else if (pot) toast(`${potionLabel(pot)} を手に入れた！`, POTIONS[pot.kind].color);
+  if (bt) toast(bt, '#9ef0ff');
   save(); updateHeader();
+}
+// 討伐図鑑：種類ごとの討伐数。★が上がったらコイン（★は冒険のコインとステータスに効く）
+function beastKill(name, A, boss) {
+  const b = BEASTS.find((x) => x.name === name && x.area === A.id);
+  if (!b) return '';
+  SV.beast = SV.beast || {};
+  const before = beastStar(SV.beast[name], boss);
+  SV.beast[name] = (SV.beast[name] || 0) + 1;
+  const after = beastStar(SV.beast[name], boss);
+  if (after === before) return '';
+  const prize = beastPrize(A, boss, after);
+  SV.coins += prize; earn(prize);
+  if (FW) refreshMe();
+  return after === 1 ? `📖 討伐図鑑に「${esc(name)}」を登録！ 🪙+${fmt(prize)}` : `📖 「${esc(name)}」が ${BEAST_RANK[after]} に！ 🪙+${fmt(prize)}`;
 }
 
 // --- マルチプレイ ---
@@ -1309,6 +1328,8 @@ function track(key, n = 1) {
   if (!SV) return;
   const d = dailyOf(SV, today());
   d.p[key] = (d.p[key] || 0) + n;
+  const wk = weeklyOf(SV, weekOf());
+  wk.p[key] = (wk.p[key] || 0) + n;
 }
 function achCtx() {
   const owned = TITLES.filter((t) => SV.inv[t.id]);
@@ -1328,13 +1349,31 @@ function claimable() {
   const a = ACHIEVEMENTS.filter((x) => !SV.ach[x.id] && x.v(c) >= x.goal).length;
   const d = dailyOf(SV, today()), ms = missionsFor(d.day);
   const m = ms.filter((x) => !d.got[x.id] && (d.p[x.key] || 0) >= x.goal).length + (!d.bonus && ms.every((x) => d.got[x.id]) ? 1 : 0);
-  return a + m;
+  const wk = weeklyOf(SV, weekOf()), ws = weeklyFor(wk.week);
+  const w = ws.filter((x) => !wk.got[x.id] && (wk.p[x.key] || 0) >= x.goal).length + (!wk.bonus && ws.every((x) => wk.got[x.id]) ? 1 : 0);
+  return a + m + w;
 }
 function updateYBadge() {
   const b = $('#tabs [data-go="yari"]'); if (!b || !SV) return;
   const n = claimable();
   b.classList.toggle('has-claim', n > 0); b.dataset.n = n > 9 ? '9+' : n;
 }
+// ログインボーナス：その日はじめて開いたときに1回
+function loginBonus() {
+  const day = today(), L = SV.login || (SV.login = { day: null, streak: 0, total: 0 });
+  if (L.day === day) return;
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  L.streak = L.day === `${y.getFullYear()}-${y.getMonth() + 1}-${y.getDate()}` ? L.streak + 1 : 1;
+  L.day = day; L.total = (L.total || 0) + 1;
+  const n = (L.streak - 1) % 7, r = LOGIN[n];
+  SV.coins += r.coins; earn(r.coins);
+  if (r.pot) SV.potions[r.pot] = (SV.potions[r.pot] || 0) + 1;
+  if (r.medal) SV.medals = (SV.medals || 0) + r.medal;
+  save(); updateHeader(); updateYBadge();
+  const pot = r.pot ? '　' + potionLabel({ kind: r.pot.slice(0, -1), tier: +r.pot.slice(-1) }) : '';
+  setTimeout(() => toast(`🎁 ログインボーナス ${n + 1}日目！ 🪙+${fmt(r.coins)}${pot}${r.medal ? '・🎖+1' : ''}`, '#ffcb3d'), 1200);
+}
+const potName = (key) => potionLabel({ kind: key.slice(0, -1), tier: +key.slice(-1) });
 let yariGroup = 'すべて';
 function renderYari() {
   if (!SV) return;
@@ -1346,6 +1385,22 @@ function renderYari() {
       ${got ? '<span class="ydone">受取済み</span>' : `<button class="btn small ${ok ? 'primary' : ''}" data-dm="${m.id}" ${ok ? '' : 'disabled'}>受け取る</button>`}</li>`;
   }).join('');
   const allGot = ms.every((m) => d.got[m.id]);
+  const wk = weeklyOf(SV, weekOf()), ws = weeklyFor(wk.week), wAll = ws.every((m) => wk.got[m.id]);
+  const weekly = ws.map((m) => {
+    const v = Math.min(m.goal, wk.p[m.key] || 0), ok = v >= m.goal, got = wk.got[m.id];
+    return `<li class="${got ? 'got' : ok ? 'ready' : ''}"><div><b>${esc(m.text)}</b>${bar(v, m.goal)}<small>${fmt(v)} / ${fmt(m.goal)}・🪙${fmt(m.coins)}・🎖1</small></div>
+      ${got ? '<span class="ydone">受取済み</span>' : `<button class="btn small ${ok ? 'primary' : ''}" data-wm="${m.id}" ${ok ? '' : 'disabled'}>受け取る</button>`}</li>`;
+  }).join('');
+  const L = SV.login || { streak: 0, total: 0 }, ln = (Math.max(1, L.streak) - 1) % 7;
+  const login = LOGIN.map((r, i) => `<div class="lday ${i < ln || (i === ln && L.day === today()) ? 'got' : ''} ${i === ln ? 'now' : ''}"><small>${i + 1}日目</small><b>🪙${fmt(r.coins)}</b>${r.pot ? `<small>${POTIONS[r.pot.slice(0, -1)].icon}${ROMAN[+r.pot.slice(-1) - 1]}</small>` : ''}${r.medal ? '<small>🎖1</small>' : ''}</div>`).join('');
+  const bs = beastStars(SV), opened = new Set([...document.querySelectorAll('#yariBody details.beast[open]')].map((x) => x.dataset.a));
+  const beast = AREAS.map((A) => {
+    const list = BEASTS.filter((b) => b.area === A.id), st = list.reduce((x, b) => x + beastStar(SV.beast?.[b.name], b.boss), 0);
+    return `<details class="beast" data-a="${A.id}" ${opened.has(A.id) ? 'open' : ''}><summary style="--zone:${A.accent}"><b>${esc(A.name)}</b><span>★${st} / ${list.length * 4}</span></summary><ul>${list.map((b) => {
+      const n = SV.beast?.[b.name] || 0, k = beastStar(n, b.boss), at = b.boss ? BOSS_AT : BEAST_AT;
+      return `<li class="${k ? '' : 'unknown'}"><span>${b.boss ? '👑 ' : ''}${k ? esc(b.name) : '？？？'}</span><span class="bst">${'★'.repeat(k)}${'☆'.repeat(4 - k)}</span><small>${fmt(n)}体${k < 4 ? `・次の★まで ${fmt(at[k] - n)}` : '・完全討伐'}</small></li>`;
+    }).join('')}</ul></details>`;
+  }).join('');
   const groups = ['すべて', ...new Set(ACHIEVEMENTS.map((a) => a.group))];
   const list = ACHIEVEMENTS.filter((a) => yariGroup === 'すべて' || a.group === yariGroup)
     .filter((a, i, arr) => SV.ach[a.id] || !arr.slice(0, i).some((b) => b.id.replace(/\d+$/, '') === a.id.replace(/\d+$/, '') && !SV.ach[b.id])) // 段階は1つずつ見せる
@@ -1362,6 +1417,22 @@ function renderYari() {
       <ul class="ylist">${daily}</ul>
       <div class="ybonus">${d.bonus ? '✅ 今日のコンプリートボーナス 受取済み' : `<span>3つ全部受け取ると 🪙${fmt(DAILY_BONUS)} と 🎖1</span><button class="btn small ${allGot ? 'primary' : ''}" data-dbonus ${allGot ? '' : 'disabled'}>ボーナス</button>`}</div>
       <p class="note">毎日0時に入れ替わります。コンプリートした日数：${fmt(SV.dailyDays || 0)}日</p>
+    </div>
+    <div class="panel">
+      <h3 class="yh">🗓️ 今週のウィークリーミッション</h3>
+      <ul class="ylist">${weekly}</ul>
+      <div class="ybonus">${wk.bonus ? '✅ 今週のコンプリートボーナス 受取済み' : `<span>3つ全部受け取ると 🪙${fmt(WEEKLY_BONUS)}・🎖2・${potName(WEEKLY_POTION)}</span><button class="btn small ${wAll ? 'primary' : ''}" data-wbonus ${wAll ? '' : 'disabled'}>ボーナス</button>`}</div>
+      <p class="note">毎週月曜0時に入れ替わります。</p>
+    </div>
+    <div class="panel">
+      <h3 class="yh">🎁 ログインボーナス</h3>
+      <div class="login-days">${login}</div>
+      <p class="note">その日はじめて開いたときにもらえます。続けて来るほど豪華になり、7日で1周します（1日あくと1日目から）。連続 ${fmt(L.streak || 0)}日・合計 ${fmt(L.total || 0)}日</p>
+    </div>
+    <div class="panel">
+      <h3 class="yh">📖 討伐図鑑　★${fmt(bs)} / ${fmt(BEAST_MAX)}</h3>
+      <p class="note">冒険で倒した敵の種類ごとに★が付きます（通常の敵は ${BEAST_AT.join('・')}体、ボスは ${BOSS_AT.join('・')}体）。★が上がるとコインがもらえ、★1つにつき冒険で敵から得るコイン +${BEAST_COIN * 100}%、HP・攻撃・防御 +${BEAST_STAT * 100}%。今：コイン +${r1(bs * BEAST_COIN * 100)}%・HP/攻撃/防御 +${r1(bs * BEAST_STAT * 100)}%</p>
+      ${beast}
     </div>
     <div class="panel">
       <h3 class="yh">🏆 実績</h3>
@@ -1391,10 +1462,21 @@ $('#yariBody').addEventListener('click', (e) => {
     if (!m || d.got[m.id] || (d.p[m.key] || 0) < m.goal) return;
     d.got[m.id] = true; SV.coins += m.coins; earn(m.coins);
     toast(`📅 ${esc(m.text)} 🪙+${fmt(m.coins)}`, '#7ee08a');
+  } else if (b.dataset.wm) {
+    const wk = weeklyOf(SV, weekOf()), m = weeklyFor(wk.week).find((x) => x.id === b.dataset.wm);
+    if (!m || wk.got[m.id] || (wk.p[m.key] || 0) < m.goal) return;
+    wk.got[m.id] = true; SV.coins += m.coins; earn(m.coins); SV.medals = (SV.medals || 0) + 1;
+    toast(`🗓️ ${esc(m.text)} 🪙+${fmt(m.coins)}・🎖+1`, '#7ee08a');
+  } else if (b.hasAttribute('data-wbonus')) {
+    const wk = weeklyOf(SV, weekOf());
+    if (wk.bonus || !weeklyFor(wk.week).every((x) => wk.got[x.id])) return;
+    wk.bonus = true; SV.medals = (SV.medals || 0) + 2; SV.coins += WEEKLY_BONUS; earn(WEEKLY_BONUS);
+    SV.potions[WEEKLY_POTION] = (SV.potions[WEEKLY_POTION] || 0) + 1;
+    toast(`🗓️ ウィークリーコンプリート！ 🪙+${fmt(WEEKLY_BONUS)}・🎖+2・${potName(WEEKLY_POTION)}`, '#ffcb3d');
   } else if (b.hasAttribute('data-dbonus')) {
     const d = dailyOf(SV, today());
     if (d.bonus || !missionsFor(d.day).every((x) => d.got[x.id])) return;
-    d.bonus = true; SV.dailyDays = (SV.dailyDays || 0) + 1; SV.medals = (SV.medals || 0) + 1; SV.coins += DAILY_BONUS; earn(DAILY_BONUS);
+    d.bonus = true; SV.dailyDays = (SV.dailyDays || 0) + 1; track('dailyc'); SV.medals = (SV.medals || 0) + 1; SV.coins += DAILY_BONUS; earn(DAILY_BONUS);
     toast(`📅 デイリーコンプリート！ 🪙+${fmt(DAILY_BONUS)}・🎖+1`, '#ffcb3d');
   } else return;
   sfx.potion(); save(); updateHeader(); renderYari();

@@ -1,6 +1,6 @@
 // やり込み要素：実績（勲章）・称号の熟練度・デイリーミッション
 // 画面は main.js。ここはデータと計算だけ。
-import { AREAS, TITLES } from './data.js?v=1.10.0';
+import { AREAS, TITLES } from './data.js?v=1.11.0';
 const c0 = (area) => TITLES.filter((t) => t.area === area).length; // エリア限定の称号の数
 
 // ---- 称号の熟練度（同じ称号を引いた回数で★が上がる） ----
@@ -72,3 +72,60 @@ export function dailyOf(sv, day) {
   if (!sv.daily || sv.daily.day !== day) sv.daily = { day, p: {}, got: {}, bonus: false };
   return sv.daily;
 }
+
+// ---- ウィークリーミッション（月曜0時に入れ替わる3つ。全員同じ内容） ----
+export const WEEKLY = [
+  { id: 'wroll', key: 'roll', goal: 3000, text: '3,000回ロールする', coins: 2000 },
+  { id: 'wpve', key: 'pve', goal: 300, text: '冒険で敵を300体倒す', coins: 2500 },
+  { id: 'wboss', key: 'boss', goal: 10, text: 'ボスを10体倒す', coins: 3000 },
+  { id: 'wepic', key: 'epic', goal: 20, text: 'エピック以上を20回引く', coins: 2000 },
+  { id: 'wnew', key: 'new', goal: 5, text: '新しい称号を5つ手に入れる', coins: 2500 },
+  { id: 'wpot', key: 'potion', goal: 15, text: 'ポーションを15個使う', coins: 1500 },
+  { id: 'wcoin', key: 'coin', goal: 50000, text: 'コインを50,000枚稼ぐ', coins: 3000 },
+  { id: 'wghost', key: 'ghost', goal: 5, text: 'ゴーストか PvP で5回戦う', coins: 2000 },
+  { id: 'wdaily', key: 'dailyc', goal: 4, text: 'デイリーを4日コンプリートする', coins: 3000 },
+];
+export const WEEKLY_BONUS = 8000; // 3つ全部で追加コイン＋勲章2＋幸運の一投 II
+export const WEEKLY_POTION = 'once2';
+export function weekOf(date = new Date()) {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); // その週の月曜日
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
+export function weeklyFor(week) {
+  const out = [], used = new Set();
+  for (let i = 0; out.length < 3 && i < 50; i++) {
+    const m = WEEKLY[hash('W' + week + '#' + i) % WEEKLY.length];
+    if (!used.has(m.key)) { used.add(m.key); out.push(m); }
+  }
+  return out;
+}
+export function weeklyOf(sv, week) {
+  if (!sv.weekly || sv.weekly.week !== week) sv.weekly = { week, p: {}, got: {}, bonus: false };
+  return sv.weekly;
+}
+
+// ---- ログインボーナス（7日で1周。続けて来るほど豪華。1日あくと1日目から） ----
+export const LOGIN = [
+  { coins: 100 },
+  { coins: 200 },
+  { coins: 300, pot: 'luck1' },
+  { coins: 500 },
+  { coins: 800, pot: 'coin2' },
+  { coins: 1200, pot: 'luck2' },
+  { coins: 2000, pot: 'once1', medal: 1 },
+];
+
+// ---- 討伐図鑑（敵の種類ごとの討伐数で★。★の合計で冒険が少し有利に） ----
+export const BEAST_AT = [1, 10, 50, 200], BOSS_AT = [1, 3, 10, 30];
+export const BEAST_RANK = ['未発見', '発見', '討伐 I', '討伐 II', '討伐 III'];
+export const BEAST_COIN = 0.005, BEAST_STAT = 0.001; // ★1つにつき：敵のコイン +0.5%・HP/攻撃/防御 +0.1%
+export const BEASTS = AREAS.flatMap((A) => [
+  ...A.enemies.map(([name, shape, skill]) => ({ name, area: A.id, boss: false, shape, skill })),
+  { name: A.bossE[0], area: A.id, boss: true, shape: A.bossE[1], skill: A.bossE[2] },
+]);
+export const beastStar = (n, boss) => (boss ? BOSS_AT : BEAST_AT).filter((x) => (n || 0) >= x).length;
+export const beastStars = (sv) => BEASTS.reduce((s, b) => s + beastStar(sv.beast?.[b.name], b.boss), 0);
+export const BEAST_MAX = BEASTS.length * 4;
+// ★が上がったときのごほうび（その敵がいるエリアの強さで増える）
+export const beastPrize = (A, boss, star) => Math.round(2.5 * Math.pow(A.m1, 1.5) * [5, 20, 60, 200][star - 1] * (boss ? 3 : 1));
