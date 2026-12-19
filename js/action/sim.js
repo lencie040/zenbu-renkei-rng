@@ -253,7 +253,8 @@ export class World {
 
   // ---------- AI ----------
   heroAI(u, dt) {
-    const tg = this.nearestFoe(u, u.only ? Infinity : 24);
+    // 自分のAUTOは、マップのどこにいる敵でも倒しに行く
+    const tg = this.nearestFoe(u, u.only || u.isMe ? Infinity : 24);
     if (!tg) return [0, 0];
     const dx = tg.x - u.x, dz = tg.z - u.z, d = hyp(dx, dz) || 0.01;
     for (const e of this.foesOf(u)) {
@@ -362,7 +363,8 @@ export class World {
       if (input.atk) this.attack(u);
     } else if (u.ctl === 'ai') {
       [mx, mz] = this.heroAI(u, dt);
-      if (u.isMe && input && Math.hypot(input.mx, input.mz) > 0.1) { mx = input.mx; mz = input.mz; } // AUTO中でも歩ける
+      u.manual = !!(u.isMe && input && Math.hypot(input.mx, input.mz) > 0.1);
+      if (u.manual) { mx = input.mx; mz = input.mz; } // AUTO中でも歩ける
     } else if (u.ctl === 'enemy') [mx, mz] = this.enemyAI(u, dt);
     const l = hyp(mx, mz);
     if (l > 1) { mx /= l; mz /= l; }

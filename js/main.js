@@ -2,20 +2,20 @@
 import {
   USERS, RARITY, TITLES, TITLE, GAMES, GAME, AREAS, AREA, TREE, NODE, POTIONS, ROMAN,
   SKILL_TYPES, PASSIVES, SHAPES, titleStats, dupCoins, BASE_ROLL_TIME, skillParams,
-} from './data.js?v=1.9.2';
+} from './data.js?v=1.9.3';
 import { refreshLevels } from './achievements.js';
 import { journal } from './journal.js';
 import { medal } from './festival.js';
-import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.9.2';
-import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.9.2';
-import { FieldNet } from './field/net.js?v=1.9.2';
-import { MAPS, HUB, ARENA, portalPos, arrivePos } from './field/maps.js?v=1.9.2';
-import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS } from './yarikomi.js?v=1.9.2';
+import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.9.3';
+import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.9.3';
+import { FieldNet } from './field/net.js?v=1.9.3';
+import { MAPS, HUB, ARENA, portalPos, arrivePos } from './field/maps.js?v=1.9.3';
+import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS } from './yarikomi.js?v=1.9.3';
 
-import { crest, scatter, initArt, icon } from './astral.js?v=1.9.2';
-import { sealCanvas } from './seal.js?v=1.9.2';
+import { crest, scatter, initArt, icon } from './astral.js?v=1.9.3';
+import { sealCanvas } from './seal.js?v=1.9.3';
 initArt();
-const VERSION = '1.9.2';
+const VERSION = '1.9.3';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -787,7 +787,7 @@ const CID = Math.random().toString(36).slice(2, 10);
 const PVP_DMG = 0.1; // 対人戦は長めに遊べるよう与ダメージを下げる
 const worldRoot = $('#arena');
 let FMOD = null, FW = null, entering = null, AVATAR = null, lockToastT = 0;
-const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.9.2'), import('./action/sim.js?v=1.9.2')])
+const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.9.3'), import('./action/sim.js?v=1.9.3')])
   .then(([v, s]) => ({ ...v, ...s })).catch((e) => { FMOD = null; throw e; }));
 const mapOpen = (id) => { const m = MAPS[id]; return !!m && (m.kind === 'hub' || m.kind === 'arena' || areaOpen(m.area)); };
 const multiOn = () => SV.settings.multi !== false;
@@ -1089,6 +1089,8 @@ function dropPotion(chance, bonusTier = 0) {
   if (max >= 3 && r < 0.08 + 0.03 * bonusTier) tier = 3;
   else if (max >= 2 && r < 0.32 + 0.04 * bonusTier) tier = 2;
   const kinds = potionKinds(), kind = kinds[Math.floor(Math.random() * kinds.length)];
+  // 幸運の一投だけは III の先がある（IV は III の 1/10、V はさらに 1/10）
+  if (kind === 'once' && tier === 3) { if (Math.random() < 0.1) tier = 4; if (tier === 4 && Math.random() < 0.1) tier = 5; }
   const key = kind + tier;
   SV.potions[key] = (SV.potions[key] || 0) + 1;
   return { kind, tier };
@@ -1190,10 +1192,10 @@ function renderPotions() {
   const max = potionTierMax();
   $('#potionSub').textContent = max ? `敵を倒すと確率でポーション I〜${ROMAN[max - 1]} が手に入ります` : 'スキルツリーの「ポーション I 解禁」で、敵を倒した時にポーションが手に入るようになります';
   const avail = new Set(potionKinds());
-  const cards = Object.entries(POTIONS).filter(([kind]) => avail.has(kind) || [1, 2, 3].some((i) => SV.potions[kind + i] > 0)).flatMap(([kind, P]) => P.tiers.map((t, i) => {
+  const cards = Object.entries(POTIONS).filter(([kind]) => avail.has(kind) || P.tiers.some((_, i) => SV.potions[kind + (i + 1)] > 0)).flatMap(([kind, P]) => P.tiers.map((t, i) => {
     const key = kind + (i + 1), n = SV.potions[key] || 0;
     const how = P.instant ? 'すぐ効く' : P.charge ? `${t.n}回` : `${Math.round(t.min * potDurMul() * 10) / 10}分`;
-    const brew = has('brew') && i < 2 ? `<button class="btn small" data-brew="${key}" ${n >= 3 ? '' : 'disabled'} title="3個で ${P.name} ${ROMAN[i + 1]} を1個">調合</button>` : '';
+    const brew = has('brew') && i < P.tiers.length - 1 ? `<button class="btn small" data-brew="${key}" ${n >= 3 ? '' : 'disabled'} title="3個で ${P.name} ${ROMAN[i + 1]} を1個">調合</button>` : '';
     return `<div class="pot" style="${n ? '' : 'opacity:.45'}"><div class="pic" style="border-color:${P.color};color:${P.color}">${P.icon}</div>
       <div class="pinfo"><b>${P.name} ${ROMAN[i]}</b><small>${P.fmt(t.v)}・${how}　所持 ${n}</small></div>
       <div class="pbtns"><button class="btn small" data-use="${key}" ${n ? '' : 'disabled'}>使う</button>${brew}</div></div>`;
@@ -1215,7 +1217,7 @@ $('#potionBody').addEventListener('click', (e) => {
   const br = e.target.closest('[data-brew]');
   if (br) {
     const key = br.dataset.brew, kind = key.slice(0, -1), tier = +key.slice(-1), P = POTIONS[kind];
-    if (!has('brew') || !P || tier >= 3 || !(SV.potions[key] >= 3)) return;
+    if (!has('brew') || !P || tier >= P.tiers.length || !(SV.potions[key] >= 3)) return;
     SV.potions[key] -= 3; SV.potions[kind + (tier + 1)] = (SV.potions[kind + (tier + 1)] || 0) + 1;
     save(); sfx.buy(); renderPotions();
     return toast(`⚗️ 調合して ${P.icon} ${P.name} ${ROMAN[tier]} ができた！`, P.color);

@@ -1,8 +1,8 @@
 // 3Dアクションバトルの見た目と操作（Three.js）
 import * as THREE from '../../vendor/three.module.min.js';
-import { createArt, dressUnit, textSprite } from './art.js?v=1.9.2';
-import { icon, scatter } from '../astral.js?v=1.9.2';
-import { SKILL_TYPES, TITLES, TITLE } from '../data.js?v=1.9.2';
+import { createArt, dressUnit, textSprite } from './art.js?v=1.9.3';
+import { icon, scatter } from '../astral.js?v=1.9.3';
+import { SKILL_TYPES, TITLES, TITLE } from '../data.js?v=1.9.3';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Math.floor(n || 0).toLocaleString('ja-JP');
@@ -537,7 +537,8 @@ export function openArena(root, cfg) {
     if (W.over && !endSent && now - endAt > 1100) { endSent = true; cfg.onEnd?.(W.result); }
     if (FIELD && W.me && W.me.alive) {
       portalCd = Math.max(0, portalCd - dt);
-      if (portalCd <= 0) for (const p of cfg.field.portals) {
+      // AUTOで敵を追っているときはポータルに入らない（自分で歩いたときだけ入る）
+      if (portalCd <= 0 && !(autoOn && !W.me.manual)) for (const p of cfg.field.portals) {
         if (Math.hypot(p.pos.x - W.me.x, p.pos.z - W.me.z) < 2.2) { portalCd = 1.5; cfg.onPortal?.(p); break; }
       }
     }
