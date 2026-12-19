@@ -2,21 +2,21 @@
 import {
   USERS, RARITY, TITLES, TITLE, GAMES, GAME, AREAS, AREA, TREE, NODE, POTIONS, ROMAN,
   SKILL_TYPES, PASSIVES, SHAPES, titleStats, dupCoins, BASE_ROLL_TIME, skillParams, EVENTS, EVENT, EVENT_LUCK, eventOn, eventSpan, SHOP_PRICE, SHOP_LIMIT,
-} from './data.js?v=1.17.0';
+} from './data.js?v=1.18.0';
 import { refreshLevels } from './achievements.js';
 import { journal } from './journal.js';
 import { medal } from './festival.js';
-import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.17.0';
-import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.17.0';
-import { FieldNet } from './field/net.js?v=1.17.0';
-import { MAPS, HUB, ARENA, TOWER, portalPos, arrivePos } from './field/maps.js?v=1.17.0';
+import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.18.0';
+import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.18.0';
+import { FieldNet } from './field/net.js?v=1.18.0';
+import { MAPS, HUB, ARENA, TOWER, portalPos, arrivePos } from './field/maps.js?v=1.18.0';
 import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, MEDAL_CAP, missionsFor, dailyOf, dailyMissions, DAILY_BONUS,
-  weekOf, weeklyFor, weeklyOf, weeklyMissions, WEEKLY_BONUS, WEEKLY_POTION, LOGIN, BEASTS, BEAST_AT, BOSS_AT, BEAST_RANK, BEAST_COIN, BEAST_STAT, BEAST_MAX, beastStar, beastStars, beastPrize, DAY_BONUS, dayBonus, GOLD_RATE, GOLD_PREFIX } from './yarikomi.js?v=1.17.0';
+  weekOf, weeklyFor, weeklyOf, weeklyMissions, WEEKLY_BONUS, WEEKLY_POTION, LOGIN, BEASTS, BEAST_AT, BOSS_AT, BEAST_RANK, BEAST_COIN, BEAST_STAT, BEAST_MAX, beastStar, beastStars, beastPrize, DAY_BONUS, dayBonus, GOLD_RATE, GOLD_PREFIX } from './yarikomi.js?v=1.18.0';
 
-import { crest, scatter, initArt, icon } from './astral.js?v=1.17.0';
-import { sealCanvas } from './seal.js?v=1.17.0';
+import { crest, scatter, initArt, icon } from './astral.js?v=1.18.0';
+import { sealCanvas } from './seal.js?v=1.18.0';
 initArt();
-const VERSION = '1.17.0';
+const VERSION = '1.18.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -128,7 +128,7 @@ const gameLinked = (gid) => !!(LINKSCAN[gid]?.found || SV.codes?.[gid] || SV.lin
 const canHave = (t) => !t.only || t.only.includes(USER);
 function pool(area = SV.area) {
   const L = linkedSet();
-  return TITLES.filter((t) => canHave(t) && (t.event ? eventOn(EVENT[t.event]) : t.game ? L.has(t.id) : t.area ? t.area === area : true)).sort((a, b) => b.n - a.n);
+  return TITLES.filter((t) => canHave(t) && !t.reward && (t.event ? eventOn(EVENT[t.event]) : t.game ? L.has(t.id) : t.area ? t.area === area : true)).sort((a, b) => b.n - a.n);
 }
 function potionTierMax() { return has('p3') ? 3 : has('p2') ? 2 : has('p1') ? 1 : 0; }
 function myFighter() {
@@ -252,7 +252,7 @@ function start(user) {
   handleHashLink();
   loadAvatar(); applyHide(); updateHeader(); renderRoll(); show('roll');
   enterMap(SV.map || HUB);
-  loginBonus();
+  loginBonus(); checkRewards(true);
   { const ev = nowEvent(); if (ev) setTimeout(() => toast(`${ev.icon} 期間限定イベント「${ev.name}」開催中！（${eventSpan(ev)}）限定の称号がどのエリアでも出ます`, ev.color), 4000); }
   setTimeout(playPendingSeal, 1500); // 前回、裏で出た封印級の演出
   clearInterval(buffTimer); buffTimer = setInterval(tickBuffs, 1000);
@@ -643,12 +643,13 @@ function renderTitles() {
   renderRecent();
   updateTitleCount();
   const L = linkedSet();
-  const F = [['own', '所持'], ['debut', '新登場'], ['all', 'すべて'], ['base', '基本'], ['area', 'エリア限定'], ['event', 'イベント'], ['link', '連携']];
+  const F = [['own', '所持'], ['debut', '新登場'], ['all', 'すべて'], ['base', '基本'], ['area', 'エリア限定'], ['event', 'イベント'], ['reward', 'ごほうび'], ['link', '連携']];
   $('#titleFilters').innerHTML = F.map(([k, l]) => `<button data-f="${k}" aria-pressed="${k === titleFilter}">${l}</button>`).join('');
   const list = TITLES.filter((t) => {
     if (titleFilter === 'own') return SV.inv[t.id];
     if (titleFilter === 'debut') return t.accent && canHave(t);
-    if (titleFilter === 'base') return !t.area && !t.game && !t.event;
+    if (titleFilter === 'base') return !t.area && !t.game && !t.event && !t.reward;
+    if (titleFilter === 'reward') return !!t.reward;
     if (titleFilter === 'event') return !!t.event;
     if (titleFilter === 'area') return !!t.area;
     if (titleFilter === 'link') return !!t.game;
@@ -668,6 +669,7 @@ function titleCard(t, L) {
   let src = '';
   if (t.game) src = (!canHave(t) ? `🔒 ${t.only.join('・')}専用・` : L.has(t.id) ? '🔗 ' : gameLinked(t.game) ? '🎯 条件まだ・' : '⛓ 未連携・') + esc(GAME[t.game].name);
   else if (t.area) src = '📍 ' + esc(AREA[t.area].name);
+  else if (t.reward) src = '🎁 ' + esc(t.cond);
   else if (t.event) src = `${EVENT[t.event].icon} ${EVENT[t.event].name}${eventOn(EVENT[t.event]) ? '・開催中' : '・期間外'}`;
   return `<button class="tcard ${own ? '' : 'locked'} ${t.sealed ? 'sealed' : ''} ${titleFilter==='debut'?'debut-card':''}" data-t="${t.id}" style="--tc:${t.accent || colorOf(t.tier)}">
     ${t.sealed && own ? sealCanvas() : ''}
@@ -722,6 +724,7 @@ function openTitle(id) {
   const L = linkedSet();
   let where = '基本の称号（どのエリアでも出る）';
   if (t.area) where = `${AREA[t.area].name}でだけ出る`;
+  if (t.reward) where = `ごほうびの称号：${t.cond}ともらえる（ロールでは出ない）`;
   if (t.event) { const E = EVENT[t.event]; where = `期間限定「${E.name}」（${eventSpan(E)}）の間だけ、どのエリアでも出る${eventOn(E) ? '（開催中！）' : '（今は出ません）'}`; }
   if (t.game) where = `${GAME[t.game].name}と連携すると抽選に追加${t.cond ? `：${t.cond}` : ''}${L.has(t.id) ? '（解放済み・抽選に入っています）' : gameLinked(t.game) ? '（ゲームとは連携済み。この称号の条件はまだ）' : '（未連携）'}`;
   if (t.only) where += `　🔒 ${t.only.join('・')}専用`;
@@ -813,7 +816,7 @@ const CID = Math.random().toString(36).slice(2, 10);
 const PVP_DMG = 0.1; // 対人戦は長めに遊べるよう与ダメージを下げる
 const worldRoot = $('#arena');
 let FMOD = null, FW = null, entering = null, AVATAR = null, lockToastT = 0;
-const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.17.0'), import('./action/sim.js?v=1.17.0')])
+const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.18.0'), import('./action/sim.js?v=1.18.0')])
   .then(([v, s]) => ({ ...v, ...s })).catch((e) => { FMOD = null; throw e; }));
 const mapOpen = (id) => { const m = MAPS[id]; return !!m && (m.kind === 'hub' || m.kind === 'arena' || m.kind === 'tower' || areaOpen(m.area)); };
 const multiOn = () => SV.settings.multi !== false;
@@ -1048,6 +1051,7 @@ function beastKill(name, A, boss) {
   const prize = beastPrize(A, boss, after);
   SV.coins += prize; earn(prize);
   if (FW) refreshMe();
+  if (after === 4) setTimeout(checkRewards, 600);
   return after === 1 ? `📖 討伐図鑑に「${esc(name)}」を登録！ 🪙+${fmt(prize)}` : `📖 「${esc(name)}」が ${BEAST_RANK[after]} に！ 🪙+${fmt(prize)}`;
 }
 
@@ -1091,6 +1095,7 @@ function towerClear(F) {
     }
   }
   SV.coins += coins; earn(coins); track('tower');
+  if (TITLES.some((t) => t.reward?.tower === F)) setTimeout(checkRewards, 600);
   toast(`🗼 ${F}階 突破！ 🪙+${fmt(coins)}${extra}`, '#d1a3ff');
   sfx.win(); save(); updateHeader();
 }
@@ -1462,6 +1467,21 @@ function updateYBadge() {
   const b = $('#tabs [data-go="yari"]'); if (!b || !SV) return;
   const n = claimable();
   b.classList.toggle('has-claim', n > 0); b.dataset.n = n > 9 ? '9+' : n;
+}
+// ごほうびの称号：条件を満たしたら1枚もらえる（塔の階・討伐図鑑のエリア制覇）
+function rewardMet(t) {
+  if (t.reward.tower) return (SV.tower?.best || 0) >= t.reward.tower;
+  const list = BEASTS.filter((b) => b.area === t.reward.beast);
+  return list.length > 0 && list.every((b) => beastStar(SV.beast?.[b.name], b.boss) >= 4);
+}
+function checkRewards(quiet) {
+  for (const t of TITLES) {
+    if (!t.reward || SV.inv[t.id] || !rewardMet(t)) continue;
+    SV.inv[t.id] = 1; SV.first[t.id] = Date.now();
+    toast(`🎁 ごほうびの称号 <b class="t${t.tier}">「${esc(t.name)}」</b>を手に入れた！（${esc(t.cond)}）`, colorOf(t.tier));
+    if (!quiet) sfx.win();
+  }
+  save(); updateTitleCount();
 }
 // ログインボーナス：その日はじめて開いたときに1回
 function loginBonus() {

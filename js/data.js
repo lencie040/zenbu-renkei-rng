@@ -454,6 +454,21 @@ const RAW = [
   ['y06', '門松の守り', 800000, 'tank', 'counter', '竹の守り', { event: 'newyear', pas: ['def', 14] }],
   ['y07', '初夢の一富士', 6000000, 'bal', 'pierce', '一富士二鷹三茄子', { event: 'newyear', pas: ['crit', 14] }],
   ['y08', '新春の年神', 40000000, 'bal', 'drain', '年神の恵み', { event: 'newyear', pas: ['regen', 7], d: '新しい年を連れてくる神さま。' }],
+  // ===== ごほうびの称号（ロールでは出ない。条件を満たすと1枚もらえる） =====
+  ['tw1', '二十階の窓辺', 50000, 'atk', 'strike', '一段飛ばし', { reward: { tower: 20 }, pas: ['atk', 8], d: '20階の窓から、広場の噴水が見えた。' }],
+  ['tw2', '塔の征服者', 500000, 'tank', 'guard', '踊り場の守り', { reward: { tower: 40 }, pas: ['def', 12] }],
+  ['tw3', '天を衝く者', 5000000, 'spd', 'pierce', '天衝', { reward: { tower: 60 }, pas: ['spd', 15], d: 'ここから先は、雲の上。' }],
+  ['tw4', '塔の主', 30000000, 'atk', 'execute', '頂上の一撃', { reward: { tower: 80 }, pas: ['atk', 18] }],
+  ['tw5', '無限回廊の覇者', 90000000, 'bal', 'drain', '無限回廊', { reward: { tower: 100 }, pas: ['crit', 18], d: '百階の扉の先にも、まだ階段は続いていた。' }],
+  ['bk1', '草原の狩人', 20000, 'spd', 'multi', '草原狩り', { reward: { beast: 'grass', name: 'はじまりの草原' }, pas: ['atk', 6] }],
+  ['bk2', '終着駅の守り手', 60000, 'tank', 'guard', '安全確認', { reward: { beast: 'station', name: '星陽ターミナル' }, pas: ['def', 8] }],
+  ['bk3', '狭間の狩人', 150000, 'bal', 'pierce', '次元狩り', { reward: { beast: 'rift', name: '全界の狭間' }, pas: ['crit', 8] }],
+  ['bk4', '神殿の狩人', 400000, 'atk', 'stun', '鬼退治', { reward: { beast: 'shrine', name: '太鼓の神殿' }, pas: ['atk', 10] }],
+  ['bk5', '虚空の狩人', 1000000, 'spd', 'execute', '虚無狩り', { reward: { beast: 'void', name: '虚空' }, pas: ['spd', 12] }],
+  ['bk6', '星雲の狩人', 2500000, 'bal', 'multi', '星狩り', { reward: { beast: 'nebula', name: '星雲の回廊' }, pas: ['crit', 12] }],
+  ['bk7', '時計塔の狩人', 6000000, 'tank', 'counter', '時狩り', { reward: { beast: 'abyss', name: '深淵の時計塔' }, pas: ['def', 16] }],
+  ['bk8', '頂の狩人', 15000000, 'atk', 'rage', '頂狩り', { reward: { beast: 'apex', name: '全界の頂' }, pas: ['atk', 16] }],
+  ['bk9', '夢幻の狩人', 40000000, 'bal', 'drain', '夢狩り', { reward: { beast: 'dream', name: '夢幻の彼方' }, pas: ['regen', 7], d: '夢の中の魔物まで、すべて狩り尽くした。' }],
   // 連携（ローカルのゲーム）
   ['kt15', '擦り切れた撥', 100000, 'bal', 'multi', '連打', { game: 'kasane', cond: '500回演奏する' }],
   ['kt16', 'つなぎの名手', 900000, 'spd', 'multi', 'つなぐ一打', { game: 'kasane', pas: ['crit', 8], cond: 'フルコンボ以上を50譜面' }],
@@ -495,7 +510,7 @@ export const TITLES = RAW.map(([id, name, n, shape, skill, skillName, x = {}]) =
   return {
     id, name, n, shape, tier,
     skill: { type: skill, name: skillName, cd: SKILL_TYPES[skill].cd, p: skillParams(skill, tier) },
-    area: x.area || null, game: x.game || null, event: x.event || null, cond: x.stars ? `★${x.stars}以上の譜面で全良以上` : x.seal ? `次のうち${x.seal.need}つ以上：` + x.seal.of.map((c) => c.label).join('／') : x.cond || '', only: x.only || null,
+    area: x.area || null, game: x.game || null, event: x.event || null, reward: x.reward || null, cond: x.stars ? `★${x.stars}以上の譜面で全良以上` : x.seal ? `次のうち${x.seal.need}つ以上：` + x.seal.of.map((c) => c.label).join('／') : x.reward ? (x.reward.tower ? `挑戦の塔で${x.reward.tower}階を突破する` : `${x.reward.name}の討伐図鑑を全部★4にする`) : x.cond || '', only: x.only || null,
     stars: x.stars || 0, accent: x.accent || null, seal: x.seal || null, sealed: tier >= SEALED_TIER,
     passive: x.pas ? { type: x.pas[0], v: x.pas[1] } : null, desc: x.d || '',
   };
