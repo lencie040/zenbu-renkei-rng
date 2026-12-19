@@ -1,0 +1,334 @@
+// 全部連携RNG — 称号・エリア・スキルツリー・ポーション・連携ゲームの定義
+
+// ---------- ログインできるユーザー ----------
+// パスコードはハッシュだけを置く（sha256("zrng:<名前>:<パスコード>")）
+export const USERS = [
+  { id: 'Lencie', hash: '43cc97cdfedbe964f13f8b2f6773a8abb3008db153997ffb5114f0140fd4b51e' },
+  { id: 'Goyo_Ota', hash: '946752939f8c22c3379086721f1b1bf482318d98f666ea394f66087a77062f6f' },
+  { id: 'tamakomugi', hash: 'ccda4ac85e26ba59a823699447fd126f9ed80638c52de508a9c165db317baaf0' },
+];
+
+// ---------- レアリティ ----------
+export const RARITY = [
+  { key: 'common', name: 'コモン', min: 1, color: '#c3cad6' },
+  { key: 'uncommon', name: 'アンコモン', min: 10, color: '#5fe08f' },
+  { key: 'rare', name: 'レア', min: 100, color: '#52b0ff' },
+  { key: 'epic', name: 'エピック', min: 1000, color: '#b97bff' },
+  { key: 'legendary', name: 'レジェンド', min: 10000, color: '#ffcb3d' },
+  { key: 'mythic', name: 'ミシック', min: 100000, color: '#ff5c95' },
+  { key: 'exalted', name: '全界級', min: 1000000, color: '#ffffff' },
+];
+export const tierOf = (n) => { let t = 0; RARITY.forEach((r, i) => { if (n >= r.min) t = i; }); return t; };
+
+// ---------- 能力（スキル）の種類 ----------
+// 戦闘で使う「称号スキル」。tier（レアリティ段階）で効果量が伸びる
+export const SKILL_TYPES = {
+  strike: { label: '強打', cd: 2, desc: (p) => `攻撃力の${pct(p.mult)}のダメージ` },
+  multi: { label: '連撃', cd: 3, desc: (p) => `攻撃力の${pct(p.mult)}を${p.hits}回` },
+  pierce: { label: '貫通', cd: 3, desc: (p) => `防御を無視して攻撃力の${pct(p.mult)}` },
+  drain: { label: '吸収', cd: 3, desc: (p) => `攻撃力の${pct(p.mult)}を与え、与えた分の${pct(p.ratio)}回復` },
+  heal: { label: '回復', cd: 4, desc: (p) => `最大HPの${pct(p.pct)}回復` },
+  guard: { label: '守護', cd: 4, desc: (p) => `${p.turns}ターン、受けるダメージを${pct(p.pct)}カット` },
+  burn: { label: '炎上', cd: 4, desc: (p) => `攻撃力の${pct(p.mult)}＋${p.turns}ターン相手の最大HPの${pct(p.dot)}ずつ継続ダメージ` },
+  stun: { label: '気絶', cd: 4, desc: (p) => `攻撃力の${pct(p.mult)}＋${pct(p.chance)}の確率で相手の次の行動を封じる` },
+  rage: { label: '強化', cd: 5, desc: (p) => `${p.turns}ターン、攻撃力+${pct(p.up)}` },
+  weaken: { label: '弱体', cd: 4, desc: (p) => `攻撃力の${pct(p.mult)}＋${p.turns}ターン相手の防御-${pct(p.down)}` },
+  execute: { label: '処刑', cd: 3, desc: (p) => `攻撃力の${pct(p.mult)}。相手のHPが35%以下なら2倍` },
+  gamble: { label: '博打', cd: 2, desc: (p) => `攻撃力の${pct(p.min)}〜${pct(p.max)}のランダムダメージ` },
+  counter: { label: '反撃', cd: 4, desc: (p) => `${p.turns}ターン、受けたダメージの${pct(p.pct)}をはね返す` },
+};
+function pct(v) { return Math.round(v * 100) + '%'; }
+
+export function skillParams(type, tier) {
+  const T = tier;
+  switch (type) {
+    case 'strike': return { mult: 1.5 + 0.14 * T };
+    case 'multi': return { hits: Math.min(5, 2 + Math.floor(T / 2)), mult: 0.62 + 0.06 * T };
+    case 'pierce': return { mult: 1.25 + 0.12 * T };
+    case 'drain': return { mult: 1.2 + 0.1 * T, ratio: 0.5 + 0.04 * T };
+    case 'heal': return { pct: 0.25 + 0.03 * T };
+    case 'guard': return { pct: Math.min(0.8, 0.5 + 0.04 * T), turns: 2 };
+    case 'burn': return { mult: 0.8 + 0.06 * T, dot: 0.05 + 0.008 * T, turns: 3 };
+    case 'stun': return { mult: 0.9 + 0.08 * T, chance: Math.min(0.85, 0.45 + 0.06 * T) };
+    case 'rage': return { up: 0.4 + 0.08 * T, turns: 3 };
+    case 'weaken': return { mult: 1.0 + 0.08 * T, down: 0.4, turns: 3 };
+    case 'execute': return { mult: 1.2 + 0.1 * T };
+    case 'gamble': return { min: 0.2, max: 2.6 + 0.4 * T };
+    case 'counter': return { pct: 0.5 + 0.08 * T, turns: 2 };
+  }
+  return {};
+}
+
+export const PASSIVES = {
+  crit: (v) => `会心率+${v}%`,
+  atk: (v) => `攻撃力+${v}%`,
+  def: (v) => `防御力+${v}%`,
+  spd: (v) => `素早さ+${v}%`,
+  regen: (v) => `毎ターン最大HPの${v}%回復`,
+  coin: (v) => `装備中、被りコイン+${v}%`,
+};
+
+export const SHAPES = {
+  bal: { name: 'バランス', hp: 1, atk: 1, def: 1, spd: 1 },
+  atk: { name: 'アタッカー', hp: 0.9, atk: 1.3, def: 0.8, spd: 1 },
+  tank: { name: 'タンク', hp: 1.35, atk: 0.85, def: 1.3, spd: 0.8 },
+  spd: { name: 'スピード', hp: 0.9, atk: 1.05, def: 0.85, spd: 1.4 },
+};
+
+// ---------- 称号 ----------
+// [id, 名前, 1/N, 型, スキル種類, スキル名, 追加]
+// 追加: area=出現エリア限定 / game=連携ゲーム / cond=解禁条件 / only=取得できるユーザー / pas=[種類,値] / d=説明
+const RAW = [
+  // --- 基本（どのエリアでも出る） ---
+  ['b01', '通りすがり', 2, 'bal', 'strike', 'ふつうのパンチ', { d: 'どこにでもいる。でも、ここにいる。' }],
+  ['b02', '見習い', 3, 'bal', 'guard', '見よう見まねの構え', { d: '何事も最初は見習いから。' }],
+  ['b03', '寝坊助', 4, 'tank', 'heal', '二度寝', { d: 'あと5分……。' }],
+  ['b04', '元気っ子', 5, 'spd', 'multi', 'ぐるぐるパンチ', { d: '元気だけは誰にも負けない。' }],
+  ['b05', '迷子', 6, 'bal', 'gamble', '行き当たりばったり', { d: 'ここはどこ？' }],
+  ['b06', '早起き', 8, 'spd', 'stun', '朝日の目くらまし', { d: '三文の徳を積んでいる。' }],
+  ['b07', '幸運の卵', 12, 'bal', 'gamble', '孵化するかも', { pas: ['coin', 5], d: '何が生まれるかは、まだ誰も知らない。' }],
+  ['b08', '放課後の英雄', 16, 'atk', 'strike', '下校ダッシュ', { d: 'チャイムと同時に変身する。' }],
+  ['b09', '駆け出し剣士', 25, 'atk', 'multi', '二連斬り', { d: '剣は重いが、夢はもっと重い。' }],
+  ['b10', '星見る者', 32, 'bal', 'pierce', '流星の視線', { d: '夜空の向こうに答えがある。' }],
+  ['b11', '雨宿り', 45, 'tank', 'guard', '軒下の守り', { d: '止まない雨はない。' }],
+  ['b12', '夜更かし', 64, 'spd', 'rage', '深夜テンション', { d: '午前2時がいちばん強い。' }],
+  ['b13', '小さな魔法使い', 80, 'bal', 'burn', 'ちいさな火球', { d: 'ろうそく一本ぶんの炎。' }],
+  ['b14', '風を読む者', 128, 'spd', 'multi', '風切り', { d: '風向きひとつで未来が変わる。' }],
+  ['b15', '鉄壁', 200, 'tank', 'counter', '鉄の意志', { d: '一歩も引かない。' }],
+  ['b16', '炎の継承者', 256, 'atk', 'burn', '継がれし炎', { d: '受け継いだ火は消えない。' }],
+  ['b17', '氷結の歌姫', 400, 'bal', 'stun', '凍てつく歌声', { d: 'その歌は時間さえ凍らせる。' }],
+  ['b18', '雷鳴', 512, 'spd', 'pierce', '迅雷', { d: '光った時には、もう遅い。' }],
+  ['b19', '影踏み', 750, 'spd', 'weaken', '影縫い', { d: '影を踏まれたら動けない。' }],
+  ['b20', '月下の剣聖', 1024, 'atk', 'execute', '月影一閃', { pas: ['crit', 10], d: '月の夜にだけ現れる剣の達人。' }],
+  ['b21', '時計仕掛け', 2048, 'tank', 'stun', '時間停止', { pas: ['def', 10], d: 'チクタク、チクタク。' }],
+  ['b22', '竜の血族', 3000, 'atk', 'burn', '竜の息吹', { pas: ['atk', 10], d: '体に流れるのは竜の血。' }],
+  ['b23', '夢喰い', 5000, 'bal', 'drain', '悪夢の晩餐', { pas: ['regen', 3], d: '悪い夢ほどおいしい。' }],
+  ['b24', '七色の旅人', 8192, 'spd', 'multi', 'プリズムレイン', { pas: ['spd', 10], d: '虹の端から端まで歩いた。' }],
+  ['b25', '天の川を渡る者', 16384, 'bal', 'pierce', '銀河横断', { pas: ['crit', 12], d: '星の川も、ひとまたぎ。' }],
+  ['b26', '黄昏の王', 32768, 'tank', 'counter', '斜陽の玉座', { pas: ['regen', 4], d: '沈む夕日を統べる王。' }],
+  ['b27', '運命改変者', 65536, 'bal', 'gamble', '運命のサイコロ', { pas: ['coin', 25], d: '確率なんて書き換えればいい。' }],
+  ['b28', '無限の観測者', 250000, 'bal', 'weaken', '無限視', { pas: ['crit', 15], d: 'すべての世界線を同時に見ている。' }],
+  ['b29', '全界の祝福', 500000, 'tank', 'heal', '全界の加護', { pas: ['regen', 6], d: 'あらゆる世界から祝われし者。' }],
+  ['b30', '森羅万象', 1000000, 'atk', 'execute', '森羅万象', { pas: ['atk', 25], d: 'この世のすべてが味方する。' }],
+
+  // --- エリア限定 ---
+  ['s01', '始発列車', 40, 'spd', 'strike', '一番列車', { area: 'station', d: 'まだ誰もいないホームから。' }],
+  ['s02', '終電ハンター', 300, 'spd', 'execute', '駆け込み乗車', { area: 'station', d: '閉まるドアには間に合う主義。' }],
+  ['s03', '星陽の駅長', 4000, 'tank', 'guard', '指差喚呼', { area: 'station', pas: ['def', 15], d: '安全確認、ヨシ！' }],
+  ['s04', '銀河鉄道の車掌', 40000, 'bal', 'multi', '銀河ダイヤ', { area: 'station', pas: ['spd', 15], d: '次は、終点・アンドロメダ。' }],
+  ['r01', '狭間の迷い人', 60, 'bal', 'gamble', 'どこかへの扉', { area: 'rift', d: '扉を開けたら別の世界だった。' }],
+  ['r02', '世界線の観測者', 900, 'bal', 'weaken', '分岐観測', { area: 'rift', d: 'あの日の選択の先を見ている。' }],
+  ['r03', '次元を縫う者', 9000, 'spd', 'pierce', '次元縫合', { area: 'rift', pas: ['crit', 12], d: 'ほつれた次元を針と糸で。' }],
+  ['r04', '全界の調停者', 120000, 'tank', 'counter', '調停の天秤', { area: 'rift', pas: ['regen', 5], d: 'すべての世界の均衡を保つ。' }],
+  ['h01', '太鼓の申し子', 100, 'atk', 'multi', 'ドドンカッ', { area: 'shrine', d: '生まれた時からバチを握っていた。' }],
+  ['h02', '連打の鬼', 1500, 'atk', 'multi', '鬼連打', { area: 'shrine', pas: ['atk', 12], d: '1秒間に何回叩けるか、試してみる？' }],
+  ['h03', 'リズムの化身', 20000, 'spd', 'stun', '完璧なリズム', { area: 'shrine', pas: ['spd', 15], d: '心臓の鼓動さえ譜面どおり。' }],
+  ['h04', '神楽の奏者', 300000, 'bal', 'heal', '神楽舞', { area: 'shrine', pas: ['regen', 6], d: '神に捧げる音を鳴らす。' }],
+  ['v01', '虚ろなる者', 500, 'bal', 'drain', '虚ろな抱擁', { area: 'void', d: '中身はどこかに落としてきた。' }],
+  ['v02', '虚空の王', 50000, 'atk', 'burn', '虚無の炎', { area: 'void', pas: ['atk', 20], d: '何もない場所の、唯一の王。' }],
+  ['v03', '終焉を告げる者', 750000, 'atk', 'execute', '終焉宣告', { area: 'void', pas: ['crit', 20], d: '物語の最後の1ページ。' }],
+  ['v04', '零', 3000000, 'bal', 'pierce', 'ゼロ', { area: 'void', pas: ['atk', 30], d: 'すべてはここから始まり、ここで終わる。' }],
+
+  // --- 連携：重ね太鼓 ---
+  ['kt1', '太鼓デビュー', 20, 'bal', 'multi', 'ドン・カッ', { game: 'kasane', cond: '重ね太鼓を1曲プレイする' }],
+  ['kt2', 'フルコンボの達人', 500, 'atk', 'multi', 'フルコンボ連打', { game: 'kasane', cond: 'いずれかの譜面でフルコンボ以上' }],
+  ['kt3', '段位認定者', 2500, 'tank', 'guard', '段位の構え', { game: 'kasane', cond: '段位道場でいずれかの段位に合格' }],
+  ['kt4', '全良の求道者', 6000, 'spd', 'pierce', '全良一閃', { game: 'kasane', pas: ['crit', 10], cond: 'いずれかの譜面で全良以上' }],
+  ['kt5', '全特良の神', 80000, 'atk', 'multi', '全特良ラッシュ', { game: 'kasane', pas: ['atk', 20], cond: 'いずれかの譜面で全特良' }],
+  // --- 連携：全界軌跡 ---
+  ['zk1', '軌跡の新人', 20, 'bal', 'strike', 'はじめの一歩', { game: 'zukan', cond: '全界軌跡でガチャを1回引く' }],
+  ['zk2', '引き寄せる者', 400, 'bal', 'gamble', '天井突破', { game: 'zukan', cond: 'ガチャを累計300回引く' }],
+  ['zk3', '全界の蒐集家', 4000, 'tank', 'guard', 'コレクション防壁', { game: 'zukan', pas: ['def', 10], cond: '100種類以上のキャラを所持' }],
+  ['zk4', '天を衝く塔主', 30000, 'atk', 'execute', '塔頂の一撃', { game: 'zukan', pas: ['atk', 15], cond: '塔を100階まで突破' }],
+  // --- 連携：オリキャラ多元宇宙 ---
+  ['mv1', '多元宇宙の観測者', 25, 'bal', 'weaken', '世界線ウォッチ', { game: 'multiverse', cond: '多元宇宙を開いて世界を記録する' }],
+  ['mv2', '推し活の民', 150, 'spd', 'rage', '推しへの声援', { game: 'multiverse', cond: '推しキャラを設定する' }],
+  ['mv3', 'すごろく遊戯人', 700, 'bal', 'gamble', 'サイコロ勝負', { game: 'multiverse', cond: 'すごろくを遊ぶ' }],
+  ['mv4', '世界の年代記', 5000, 'tank', 'heal', '年代記の加護', { game: 'multiverse', pas: ['regen', 3], cond: '世界の出来事が200件以上たまる' }],
+  // --- 連携：ぽかぽか鉄道カンパニー ---
+  ['pk1', '新米鉄道員', 20, 'spd', 'strike', '出発進行', { game: 'pokapoka', cond: '駅を1つ建てる' }],
+  ['pk2', '路線網の主', 600, 'tank', 'guard', '複々線', { game: 'pokapoka', cond: '目標を12個達成' }],
+  ['pk3', '乗客30万人の鉄道王', 8000, 'bal', 'multi', '満員電車', { game: 'pokapoka', pas: ['coin', 15], cond: '累計乗客30万人' }],
+  ['pk4', '伝説の鉄道会社', 90000, 'atk', 'pierce', 'リニア特急', { game: 'pokapoka', pas: ['spd', 20], cond: 'すべての目標を達成' }],
+  // --- 連携：駅読みダッシュ ---
+  ['ey1', '駅名ビギナー', 15, 'bal', 'strike', '駅名コール', { game: 'ekiyomi', cond: '駅読みダッシュを1回遊ぶ' }],
+  ['ey2', 'パーフェクト乗車', 250, 'spd', 'multi', '各駅停車', { game: 'ekiyomi', cond: 'いずれかのモードで10問全問正解' }],
+  ['ey3', 'ゲキムズ駅読み', 3500, 'spd', 'stun', '難読駅の呪文', { game: 'ekiyomi', cond: 'ゲキムズ以上のモードで全問正解' }],
+  ['ey4', 'ガチ・ゲキムズ覇者', 60000, 'atk', 'execute', '終着駅', { game: 'ekiyomi', pas: ['crit', 15], cond: 'ガチ・ゲキムズで全問正解' }],
+  // --- 連携：ZENKAI RPG ---
+  ['rp1', '全界の冒険者', 20, 'bal', 'strike', '冒険の一太刀', { game: 'rpg', cond: '冒険を始めてLv2になる' }],
+  ['rp2', '熟練の冒険者', 800, 'atk', 'multi', '熟練の連撃', { game: 'rpg', cond: 'Lv30に到達' }],
+  ['rp3', 'ボスバスター', 1500, 'atk', 'execute', 'ボス討伐', { game: 'rpg', cond: 'ワールドボスを倒す' }],
+  ['rp4', '塔の覇者', 20000, 'tank', 'counter', '試練の塔', { game: 'rpg', pas: ['def', 15], cond: '試練の塔30階を突破' }],
+  ['rp5', '全界の覇者', 200000, 'atk', 'pierce', '覇者の剣', { game: 'rpg', pas: ['atk', 25], cond: 'Lv100に到達' }],
+  // --- 連携：Super Feather ---
+  ['sf1', '羽ばたき初心者', 15, 'spd', 'multi', 'ぱたぱた', { game: 'feather', cond: '1曲遊んで記録を残す' }],
+  ['sf2', '天翔けるフルコンボ', 700, 'spd', 'multi', 'フェザーコンボ', { game: 'feather', cond: 'いずれかの譜面でFULL COMBO' }],
+  ['sf3', 'ALL PERFECT', 8000, 'spd', 'stun', 'パーフェクト・グライド', { game: 'feather', pas: ['spd', 12], cond: 'いずれかの譜面でALL PERFECT' }],
+  ['sf4', 'ALL PERFECT+', 100000, 'atk', 'pierce', '至高の羽', { game: 'feather', pas: ['crit', 18], cond: 'いずれかの譜面でALL PERFECT+' }],
+  // --- 連携：全界軌跡AT ---
+  ['at1', '軌跡の継承者', 20, 'bal', 'strike', '継承の一撃', { game: 'at', cond: '全界軌跡ATを始める' }],
+  ['at2', 'ステージ踏破者', 700, 'bal', 'multi', '踏破の連撃', { game: 'at', cond: '20ステージをクリア' }],
+  ['at3', 'ハード制覇者', 6000, 'atk', 'weaken', 'ハードモード', { game: 'at', pas: ['atk', 10], cond: 'ハードで15ステージをクリア' }],
+  ['at4', '軌跡の極致', 50000, 'tank', 'heal', '軌跡の極光', { game: 'at', pas: ['regen', 5], cond: 'ハードで★3を30ステージ' }],
+  // --- 連携：オリキャラ不思議のダンジョン ---
+  ['dg1', '探検隊見習い', 20, 'bal', 'strike', 'たいあたり', { game: 'dungeon', cond: '探検隊を結成する' }],
+  ['dg2', '森の踏破者', 300, 'spd', 'multi', 'ささやきの連撃', { game: 'dungeon', cond: 'ささやきの森をクリア' }],
+  ['dg3', '深淵の探検家', 5000, 'tank', 'drain', '深海の圧', { game: 'dungeon', pas: ['regen', 3], cond: '深淵の海溝をクリア' }],
+  ['dg4', 'ガチ勢探検家', 25000, 'atk', 'burn', 'ガチの炎', { game: 'dungeon', pas: ['atk', 15], cond: 'Lv6難易度でいずれかのダンジョンをクリア' }],
+  ['dg5', '全界の果てを見た者', 70000, 'bal', 'pierce', '果ての光', { game: 'dungeon', pas: ['crit', 15], cond: '全界の果てをクリア' }],
+  // --- 連携：C組ガチャ ---
+  ['cc1', 'C組の新入生', 15, 'bal', 'gamble', '入学ガチャ', { game: 'cclass', cond: 'C組ガチャを1回引く' }],
+  ['cc2', 'C組の常連', 500, 'bal', 'multi', '十連', { game: 'cclass', cond: '累計200回引く' }],
+  ['cc3', '名前当て名人', 2000, 'spd', 'pierce', '名前当て', { game: 'cclass', cond: '名前当てで記録を残す' }],
+  ['cc4', 'C組名簿マスター', 5000, 'tank', 'guard', '学級名簿', { game: 'cclass', pas: ['coin', 10], cond: '100種類以上のカードを所持' }],
+  // --- 連携：アーティファクト（連携コードで解禁） ---
+  ['qz1', 'クイズ挑戦者', 20, 'bal', 'strike', '早押し', { game: 'quiz', cond: 'クイズに挑戦する' }],
+  ['qz2', '頂上の賢者', 10000, 'bal', 'stun', '頂上問題', { game: 'quiz', pas: ['crit', 12], cond: '頂上（最高難度）まで到達' }],
+  ['ar1', 'アリーナ初陣', 20, 'atk', 'strike', '初陣', { game: 'arena', cond: 'アリーナで戦う' }],
+  ['ar2', 'アリーナ王者', 15000, 'atk', 'execute', '王者の拳', { game: 'arena', pas: ['atk', 15], cond: 'アリーナの頂点に立つ' }],
+  ['pp1', 'プチプラ鑑定士', 50, 'bal', 'weaken', 'プチプラ鑑定', { game: 'petit', only: ['Lencie'], cond: 'プチプラ武器ランクを使う' }],
+  ['pp2', '武器ランクの支配者', 20000, 'atk', 'pierce', 'ランク外の一撃', { game: 'petit', only: ['Lencie'], pas: ['atk', 15], cond: '武器ランクを極める' }],
+  ['tc1', 'デュエリスト', 20, 'bal', 'gamble', 'ドロー！', { game: 'tcg', cond: 'TCGで対戦する' }],
+  ['tc2', 'TCGの覇者', 12000, 'bal', 'multi', 'ターンエンド無し', { game: 'tcg', pas: ['crit', 10], cond: 'TCGでたくさん勝つ' }],
+  ['df1', '大富豪見習い', 20, 'bal', 'gamble', '革命？', { game: 'daifugo', cond: '大富豪を遊ぶ' }],
+  ['df2', '四次元の大富豪', 15000, 'tank', 'counter', '四次元革命', { game: 'daifugo', pas: ['coin', 20], cond: '大富豪で何度も1位になる' }],
+  ['tp1', 'タイピング入門', 15, 'spd', 'multi', 'タタタッ', { game: 'typing', cond: 'タイピングを遊ぶ' }],
+  ['tp2', '駅名タイピング神', 12000, 'spd', 'multi', '神速タイピング', { game: 'typing', pas: ['spd', 15], cond: '高スコアを出す' }],
+];
+
+export const TITLES = RAW.map(([id, name, n, shape, skill, skillName, x = {}]) => {
+  const tier = tierOf(n);
+  return {
+    id, name, n, shape, tier,
+    skill: { type: skill, name: skillName, cd: SKILL_TYPES[skill].cd, p: skillParams(skill, tier) },
+    area: x.area || null, game: x.game || null, cond: x.cond || '', only: x.only || null,
+    passive: x.pas ? { type: x.pas[0], v: x.pas[1] } : null, desc: x.d || '',
+  };
+});
+export const TITLE = Object.fromEntries(TITLES.map((t) => [t.id, t]));
+
+// 称号の基礎ステータス（レアなほど強い）
+export function powerOf(n) {
+  const p = Math.log10(Math.max(2, n));
+  return 1 + 0.6 * p + 0.12 * Math.pow(p, 2.5);
+}
+export function titleStats(t) {
+  const m = powerOf(t.n), s = SHAPES[t.shape], p = Math.log10(Math.max(2, t.n));
+  return {
+    hp: Math.round(120 * m * s.hp), atk: Math.round(20 * m * s.atk),
+    def: Math.round(12 * m * s.def), spd: Math.round((10 + 4 * p) * s.spd),
+  };
+}
+
+// ---------- 連携ゲーム ----------
+// kind: local = 同じドメインの保存データを直接読む / code = 連携コードで受け取る
+export const GAMES = [
+  { id: 'kasane', name: '重ね太鼓', url: 'https://lencie040.github.io/kasane_taiko/', kind: 'local' },
+  { id: 'zukan', name: '全界軌跡', url: 'https://lencie040.github.io/oc_zukan/game/', kind: 'local' },
+  { id: 'multiverse', name: 'オリキャラ多元宇宙', url: 'https://lencie040.github.io/oc-multiverse/', kind: 'local' },
+  { id: 'pokapoka', name: 'ぽかぽか鉄道カンパニー', url: 'https://lencie040.github.io/pokapoka-railway/', kind: 'local' },
+  { id: 'ekiyomi', name: '星陽ワールド 駅読みダッシュ！', url: 'https://lencie040.github.io/ekiyomi-dash/', kind: 'local' },
+  { id: 'rpg', name: 'ZENKAI RPG', url: 'https://lencie040.github.io/zenkai-rpg/', kind: 'local' },
+  { id: 'feather', name: 'Super Feather', url: 'https://lencie040.github.io/super-feather/', kind: 'local' },
+  { id: 'at', name: '全界軌跡AT', url: 'https://lencie040.github.io/zenkai-kiseki-at/', kind: 'local' },
+  { id: 'dungeon', name: 'オリキャラ不思議のダンジョン', url: 'https://lencie040.github.io/oc-mystery-dungeon/', kind: 'local' },
+  { id: 'cclass', name: 'C組ガチャ', url: 'https://lencie040.github.io/c_class_gacha/', kind: 'local' },
+  { id: 'quiz', name: 'オリキャラ頂上クイズ', url: 'https://claude.ai/artifact/EWEwkoZBUy4g1Y1uyy9BrM', kind: 'code' },
+  { id: 'arena', name: '全界アリーナ', url: 'https://claude.ai/artifact/2ttbetLiWDhSLUeBbyGsXf', kind: 'code' },
+  { id: 'petit', name: 'プチプラ武器ランク', url: 'https://claude.ai/artifact/6G3a1RaUU2zAEjvNEsjWye', kind: 'code', only: ['Lencie'] },
+  { id: 'tcg', name: 'オリキャラTCG', url: 'https://claude.ai/artifact/2pUm7dgKPssNGcPp1BvbY9', kind: 'code' },
+  { id: 'daifugo', name: '四次元大富豪', url: 'https://claude.ai/artifact/FGiZx65SnRcCnUDLiWvg29', kind: 'code' },
+  { id: 'typing', name: '星陽駅名タイピング', url: 'https://claude.ai/artifact/Mdq99y9LgRHfhxseBJZJNn', kind: 'code' },
+];
+export const GAME = Object.fromEntries(GAMES.map((g) => [g.id, g]));
+
+// ---------- エリア ----------
+// m0〜m1: 通常の敵の強さ（ステージ1→9）、boss: ステージ10のボス
+export const AREAS = [
+  {
+    id: 'grass', name: 'はじまりの草原', short: '草原', m0: 0.8, m1: 1.8, boss: 2.6,
+    sky: ['#0f2a3a', '#16463d', '#2c6b3f'], accent: '#7ee08a',
+    desc: '最初のエリア。基本の称号だけが出る。',
+    enemies: [['スライム', 'bal', 'strike'], ['いたずら妖精', 'spd', 'gamble'], ['野良ネコ', 'spd', 'multi'], ['草むらの影', 'bal', 'weaken'], ['キノコ兵', 'tank', 'heal'], ['迷い羊', 'tank', 'guard'], ['ハチの群れ', 'spd', 'multi'], ['小さな岩ゴーレム', 'tank', 'counter'], ['草原の番人', 'atk', 'strike']],
+    bossE: ['草原の主・グリーンドラゴン', 'atk', 'burn'],
+  },
+  {
+    id: 'station', name: '星陽ターミナル', short: '駅', m0: 2, m1: 3.6, boss: 5,
+    sky: ['#140f2e', '#2a1f55', '#5a3a7a'], accent: '#ffb860',
+    desc: '駅にまつわる称号が出る。',
+    enemies: [['改札ロボ', 'tank', 'guard'], ['回送列車の亡霊', 'spd', 'pierce'], ['ダイヤの乱れ', 'bal', 'gamble'], ['ハトの群れ', 'spd', 'multi'], ['遅延の魔物', 'tank', 'stun'], ['終電の影', 'spd', 'execute'], ['信号機ゴーレム', 'tank', 'counter'], ['暴走トロッコ', 'atk', 'strike'], ['駅メロの精', 'bal', 'heal']],
+    bossE: ['暴走特急ブラックライナー', 'atk', 'multi'],
+  },
+  {
+    id: 'rift', name: '全界の狭間', short: '狭間', m0: 3.6, m1: 6.5, boss: 9,
+    sky: ['#06121f', '#0e2f4a', '#2a5f8a'], accent: '#7fe3ff',
+    desc: '世界線と世界線のすき間。次元の称号が出る。',
+    enemies: [['世界線のノイズ', 'spd', 'gamble'], ['分岐したもう一人の自分', 'bal', 'drain'], ['時空クラゲ', 'tank', 'stun'], ['迷子の星', 'spd', 'pierce'], ['虚像の騎士', 'atk', 'strike'], ['因果の糸', 'bal', 'weaken'], ['次元ネズミ', 'spd', 'multi'], ['狭間の番犬', 'atk', 'execute'], ['鏡の魔女', 'bal', 'counter']],
+    bossE: ['狭間の守護者アポリア', 'tank', 'drain'],
+  },
+  {
+    id: 'shrine', name: '太鼓の神殿', short: '神殿', m0: 6.5, m1: 10, boss: 13,
+    sky: ['#1f0a0a', '#4a1414', '#8a3a1a'], accent: '#ff7a4a',
+    desc: '音とリズムの称号が出る。',
+    enemies: [['付喪太鼓', 'tank', 'guard'], ['縁（ふち）の亡霊', 'spd', 'multi'], ['連打天狗', 'atk', 'multi'], ['バチの精', 'spd', 'strike'], ['鬼の太鼓持ち', 'atk', 'rage'], ['不協和音', 'bal', 'weaken'], ['拍子木の鬼', 'tank', 'stun'], ['雷神の使い', 'spd', 'pierce'], ['神楽面', 'bal', 'drain']],
+    bossE: ['雷神・轟', 'atk', 'execute'],
+  },
+  {
+    id: 'void', name: '虚空', short: '虚空', m0: 10, m1: 16, boss: 22,
+    sky: ['#000000', '#0b0618', '#1f0f3a'], accent: '#d1a3ff',
+    desc: '何もない場所。最もレアな称号が眠る。',
+    enemies: [['虚無の欠片', 'bal', 'drain'], ['名もなき影', 'spd', 'execute'], ['消えた称号', 'bal', 'gamble'], ['反転する光', 'spd', 'pierce'], ['終末の鐘', 'tank', 'stun'], ['虚空の眼', 'bal', 'weaken'], ['忘却の王冠', 'tank', 'counter'], ['零の使徒', 'atk', 'burn'], ['虚空の騎士', 'atk', 'multi']],
+    bossE: ['虚空の主・ノーネーム', 'atk', 'execute'],
+  },
+];
+export const AREA = Object.fromEntries(AREAS.map((a) => [a.id, a]));
+
+// ---------- スキルツリー ----------
+// x, y はツリー上の位置（マス目）
+export const TREE = [
+  { id: 'root', name: '全部連携', desc: 'すべての始まり。', cost: 0, req: [], x: 3, y: 0, icon: '✦' },
+  // ロール
+  { id: 'q1', name: 'クイックロール I', desc: 'ロール時間 2.4秒 → 1.7秒', cost: 30, req: ['root'], x: 0, y: 1, icon: '⏩', fx: { rollTime: 1.7 } },
+  { id: 'auto', name: 'オートロール', desc: '自動でロールし続ける', cost: 80, req: ['q1'], x: 0, y: 2, icon: '🔁' },
+  { id: 'q2', name: 'クイックロール II', desc: 'ロール時間 → 1.1秒', cost: 400, req: ['auto'], x: 0, y: 3, icon: '⏩', fx: { rollTime: 1.1 } },
+  { id: 'lucky10', name: 'ラッキーナンバー', desc: '10回ごとのロールはLuck×2', cost: 1500, req: ['q2'], x: -1, y: 4, icon: '🔟' },
+  { id: 'q3', name: 'クイックロール III', desc: 'ロール時間 → 0.6秒', cost: 4000, req: ['q2'], x: 0, y: 4, icon: '⏩', fx: { rollTime: 0.6 } },
+  // ラック（最大300%）
+  { id: 'l1', name: 'ラック I', desc: 'Luck +20%', cost: 50, req: ['root'], x: 1.5, y: 1, icon: '🍀', fx: { luck: 0.2 } },
+  { id: 'l2', name: 'ラック II', desc: 'Luck +30%', cost: 300, req: ['l1'], x: 1.5, y: 2, icon: '🍀', fx: { luck: 0.3 } },
+  { id: 'l3', name: 'ラック III', desc: 'Luck +50%', cost: 1500, req: ['l2'], x: 1.5, y: 3, icon: '🍀', fx: { luck: 0.5 } },
+  { id: 'l4', name: 'ラック IV', desc: 'Luck +50%', cost: 7500, req: ['l3'], x: 1.5, y: 4, icon: '🍀', fx: { luck: 0.5 } },
+  { id: 'l5', name: 'ラック V', desc: 'Luck +50%（合計300%）', cost: 30000, req: ['l4'], x: 1.5, y: 5, icon: '🍀', fx: { luck: 0.5 } },
+  // コイン
+  { id: 'c1', name: 'コイン I', desc: '被りコイン +25%', cost: 100, req: ['root'], x: 3, y: 1, icon: '🪙', fx: { coin: 0.25 } },
+  { id: 'c2', name: 'コイン II', desc: '被りコイン +50%', cost: 900, req: ['c1'], x: 3, y: 2, icon: '🪙', fx: { coin: 0.5 } },
+  { id: 'newbonus', name: '初獲得ボーナス', desc: '新しい称号を引いた時もコインがもらえる', cost: 2500, req: ['c2'], x: 2.25, y: 3, icon: '🎁' },
+  { id: 'c3', name: 'コイン III', desc: '被りコイン +100%', cost: 6000, req: ['c2'], x: 3, y: 3, icon: '🪙', fx: { coin: 1 } },
+  // エリア
+  { id: 'a2', name: 'エリア：星陽ターミナル', desc: '新エリア解禁（駅の称号・敵）', cost: 600, req: ['root'], x: 4.5, y: 1, icon: '🚉', fx: { area: 'station' } },
+  { id: 'a3', name: 'エリア：全界の狭間', desc: '新エリア解禁（次元の称号・敵）', cost: 5000, req: ['a2'], x: 4.5, y: 2, icon: '🌀', fx: { area: 'rift' } },
+  { id: 'a4', name: 'エリア：太鼓の神殿', desc: '新エリア解禁（リズムの称号・敵）', cost: 20000, req: ['a3'], x: 4.5, y: 3, icon: '🥁', fx: { area: 'shrine' } },
+  { id: 'a5', name: 'エリア：虚空', desc: '最終エリア解禁（最もレアな称号）', cost: 80000, req: ['a4'], x: 4.5, y: 4, icon: '🌑', fx: { area: 'void' } },
+  // バトル・ポーション
+  { id: 'p1', name: 'ポーション I 解禁', desc: 'PvE・PvPで勝つと確率でポーションI', cost: 200, req: ['root'], x: 6, y: 1, icon: '🧪', fx: { potion: 1 } },
+  { id: 'p2', name: 'ポーション II 解禁', desc: 'ポーションIIも出るようになる', cost: 2500, req: ['p1'], x: 6, y: 2, icon: '🧪', fx: { potion: 2 } },
+  { id: 'p3', name: 'ポーション III 解禁', desc: 'ポーションIIIも出るようになる', cost: 15000, req: ['p2'], x: 6, y: 3, icon: '🧪', fx: { potion: 3 } },
+  { id: 'hp1', name: '体力強化', desc: '戦闘時の最大HP +15%', cost: 300, req: ['root'], x: 7.5, y: 1, icon: '❤️', fx: { hp: 0.15 } },
+  { id: 'atk1', name: '攻撃強化', desc: '戦闘時の攻撃力 +15%', cost: 800, req: ['hp1'], x: 7.5, y: 2, icon: '⚔️', fx: { atk: 0.15 } },
+  { id: 'def1', name: '防御強化', desc: '戦闘時の防御力 +15%', cost: 2000, req: ['atk1'], x: 8.25, y: 3, icon: '🛡️', fx: { def: 0.15 } },
+  { id: 'sub', name: 'サブ称号スロット', desc: '称号を2つ装備。サブはステータス50%とスキルを追加', cost: 3000, req: ['atk1'], x: 7.5, y: 3, icon: '➕' },
+];
+export const NODE = Object.fromEntries(TREE.map((n) => [n.id, n]));
+
+// ---------- ポーション ----------
+export const POTIONS = {
+  luck: { name: 'ラックポーション', icon: '🍀', color: '#5fe08f', tiers: [{ v: 0.5, min: 3 }, { v: 1, min: 4 }, { v: 2, min: 5 }], fmt: (v) => `Luck +${Math.round(v * 100)}%` },
+  coin: { name: 'コインポーション', icon: '🪙', color: '#ffcb3d', tiers: [{ v: 1.5, min: 5 }, { v: 2, min: 5 }, { v: 3, min: 5 }], fmt: (v) => `コイン ×${v}` },
+  speed: { name: 'スピードポーション', icon: '⚡', color: '#52b0ff', tiers: [{ v: 1.25, min: 5 }, { v: 1.5, min: 5 }, { v: 2, min: 5 }], fmt: (v) => `ロール速度 ×${v}` },
+};
+export const ROMAN = ['I', 'II', 'III'];
+
+// 被ったときのコイン
+export const dupCoins = (n) => Math.max(1, Math.ceil(Math.pow(n, 0.45) / 1.5));
+export const BASE_ROLL_TIME = 2.4;
