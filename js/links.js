@@ -1,7 +1,7 @@
 // 連携：ほかのゲームの保存データを読んで、抽選に加える称号を決める
 // lencie040.github.io 上のゲームは同じドメインなので localStorage をそのまま読める。
 // claude.ai のアーティファクトは別ドメインなので「連携コード」で受け取る。
-import { TITLES, GAME } from './data.js?v=1.18.1';
+import { TITLES, GAME } from './data.js?v=1.18.2';
 import { fullMarks } from './achievements.js';
 
 const drumTitles = TITLES.filter(t => t.game === 'kasane' && t.stars);

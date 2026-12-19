@@ -1,6 +1,6 @@
 // 連携画面。所属ゲームごとの進捗と、条件達成・入手の違いを表示。
-import { GAMES, GAME, TITLES, RARITY, SKILL_TYPES } from './data.js?v=1.18.1';
-import { icon } from './astral.js?v=1.18.1';
+import { GAMES, GAME, TITLES, RARITY, SKILL_TYPES } from './data.js?v=1.18.2';
+import { icon } from './astral.js?v=1.18.2';
 import { medal } from './festival.js';
 
 const fmt = n => n.toLocaleString('ja-JP');
