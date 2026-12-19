@@ -1,8 +1,8 @@
 // 立体モデルとステージ。テクスチャは開戦時に一度だけ作り、同じ形の背景物は一括で描画する。
 import * as T from '../../vendor/three.module.min.js';
-import { ARENA_R } from './sim.js?v=1.9.0';
+import { ARENA_R } from './sim.js?v=1.9.1';
 
-import { landscape, gateSurface } from './garden.js?v=1.9.0';
+import { landscape, gateSurface } from './garden.js?v=1.9.1';
 
 const TAU = Math.PI*2;
 const palettes = {

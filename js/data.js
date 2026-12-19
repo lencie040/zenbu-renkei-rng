@@ -501,7 +501,9 @@ export const TREE = [
   { id: 'l5', name: 'ラック V', desc: 'Luck +50%（合計300%）', cost: 30000, req: ['l4'], x: 1, y: 5, icon: '🍀', fx: { luck: 0.5 } },
   { id: 'l6', name: 'ラック VI', desc: 'Luck +50%（合計350%）', cost: 150000, req: ['l5'], x: 1, y: 6, icon: '🍀', fx: { luck: 0.5 } },
   { id: 'l7', name: 'ラック VII', desc: 'Luck +50%（合計400%）', cost: 600000, req: ['l6'], x: 1, y: 7, icon: '🍀', fx: { luck: 0.5 } },
-  { id: 'pity', name: '天井の気配', desc: 'ミシック未満が続くと、ロールごとに Luck +1%（最大 +100%）。ミシック以上を引くと 0 に戻る', cost: 20000, req: ['l3'], x: 2, y: 4, icon: '📈' },
+  { id: 'pity', name: '天井の気配 I', desc: 'ミシック未満が続くと、ロールごとに Luck +1%（最大 +100%）。ミシック以上を引くと 0 に戻る', cost: 20000, req: ['l3'], x: 2, y: 4, icon: '📈', fx: { pityRate: 0.01, pityCap: 1 } },
+  { id: 'pity2', name: '天井の気配 II', desc: '天井の上がり方がロールごとに +2%（最大 +200%）になる', cost: 150000, req: ['pity'], x: 2, y: 5, icon: '📈', fx: { pityRate: 0.01, pityCap: 1 } },
+  { id: 'pity3', name: '天井の気配 III', desc: '天井の上がり方がロールごとに +3%（最大 +300%）になる', cost: 800000, req: ['pity2'], x: 2, y: 6, icon: '📈', fx: { pityRate: 0.01, pityCap: 1 } },
   // コイン
   { id: 'c1', name: 'コイン I', desc: '被りコイン +25%', cost: 100, req: ['root'], x: 3, y: 1, icon: '🪙', fx: { coin: 0.25 } },
   { id: 'c2', name: 'コイン II', desc: '被りコイン +50%', cost: 900, req: ['c1'], x: 3, y: 2, icon: '🪙', fx: { coin: 0.5 } },

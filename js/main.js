@@ -2,20 +2,20 @@
 import {
   USERS, RARITY, TITLES, TITLE, GAMES, GAME, AREAS, AREA, TREE, NODE, POTIONS, ROMAN,
   SKILL_TYPES, PASSIVES, SHAPES, titleStats, dupCoins, BASE_ROLL_TIME, skillParams,
-} from './data.js?v=1.9.0';
+} from './data.js?v=1.9.1';
 import { refreshLevels } from './achievements.js';
 import { journal } from './journal.js';
 import { medal } from './festival.js';
-import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.9.0';
-import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.9.0';
-import { FieldNet } from './field/net.js?v=1.9.0';
-import { MAPS, HUB, ARENA, portalPos, arrivePos } from './field/maps.js?v=1.9.0';
-import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS } from './yarikomi.js?v=1.9.0';
+import { scanAll, readLinkCode, makeLinkCode, signOf, b64e, b64d } from './links.js?v=1.9.1';
+import { playerFighter, fighterPower, enemyFighter } from './battle.js?v=1.9.1';
+import { FieldNet } from './field/net.js?v=1.9.1';
+import { MAPS, HUB, ARENA, portalPos, arrivePos } from './field/maps.js?v=1.9.1';
+import { ACHIEVEMENTS, ACH, starOf, nextStarAt, stars, STAR_BONUS, medalLuck, MEDAL_CAP, missionsFor, dailyOf, DAILY_BONUS } from './yarikomi.js?v=1.9.1';
 
-import { crest, scatter, initArt, icon } from './astral.js?v=1.9.0';
-import { sealCanvas } from './seal.js?v=1.9.0';
+import { crest, scatter, initArt, icon } from './astral.js?v=1.9.1';
+import { sealCanvas } from './seal.js?v=1.9.1';
 initArt();
-const VERSION = '1.9.0';
+const VERSION = '1.9.1';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -83,7 +83,7 @@ function buffVal(kind) {
   return v;
 }
 // 天井の気配：ミシック未満が続いた回数ぶん Luck が上がる
-const pityLuck = () => (has('pity') ? Math.min(1, (SV.pity || 0) * 0.01) : 0);
+const pityLuck = () => (has('pity') ? Math.min(treeSum('pityCap'), (SV.pity || 0) * treeSum('pityRate')) : 0);
 const autoLuck = () => (autoOn ? treeSum('autoLuck') : 0);
 function luckBase() { return treeLuck() + medalLuck(SV) + buffVal('luck') + autoLuck() + pityLuck(); }
 // その回だけ Luck を掛け算するもの（[表示, 倍率]）
@@ -787,7 +787,7 @@ const CID = Math.random().toString(36).slice(2, 10);
 const PVP_DMG = 0.1; // 対人戦は長めに遊べるよう与ダメージを下げる
 const worldRoot = $('#arena');
 let FMOD = null, FW = null, entering = null, AVATAR = null, lockToastT = 0;
-const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.9.0'), import('./action/sim.js?v=1.9.0')])
+const loadField = () => (FMOD ||= Promise.all([import('./action/view.js?v=1.9.1'), import('./action/sim.js?v=1.9.1')])
   .then(([v, s]) => ({ ...v, ...s })).catch((e) => { FMOD = null; throw e; }));
 const mapOpen = (id) => { const m = MAPS[id]; return !!m && (m.kind === 'hub' || m.kind === 'arena' || areaOpen(m.area)); };
 const multiOn = () => SV.settings.multi !== false;
